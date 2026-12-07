@@ -132,26 +132,10 @@ def main():
         result["valid_rows"]=sum(t["valid_rows"] for f in files for t in f["tables"])
         result["status"]="format_verified" if spec.get("crs") and spec.get("license","").startswith("政府資料開放授權") else "format_verified_crs_or_license_pending"
     except Exception as e:result["error"]=str(e)[:1600]
-    # A government-derived snapshot is a complete-city fallback, not a replacement
-    # for only one failed district file. Never claim it is the latest official edition.
-    if result["status"]!="format_verified" and spec.get("backup"):
-        result["primary_status"]=result["status"]
-        backup=spec["backup"]
-        try:
-            p.unlink(missing_ok=True)
-            info=fetch(backup["url"],p)
-            tables=validate(p,{**spec,**backup})
-            result["backup_files"]=[{**info,"tables":tables,"provenance":backup}]
-            result["backup_rows"]=sum(t["rows"] for t in tables)
-            result["backup_valid_rows"]=sum(t["valid_rows"] for t in tables)
-            result["backup_status"]="format_verified" if backup.get("crs") and spec.get("license","").startswith("政府資料開放授權") else "format_verified_license_pending"
-        except Exception as e:
-            result["backup_status"]="failed"
-            result["backup_error"]=str(e)[:1600]
     try:
         pass
     finally:
         p.unlink(missing_ok=True);(ROOT/"report.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
         print("DOWNLOAD_AUDIT "+json.dumps(result,ensure_ascii=False),flush=True)
-    if result["status"]!="format_verified" and result.get("backup_status")!="format_verified":sys.exit(1)
+    if result["status"]!="format_verified":sys.exit(1)
 if __name__=="__main__":main()

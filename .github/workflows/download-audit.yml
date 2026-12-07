@@ -43,9 +43,9 @@ jobs:
           python - <<'PY'
           import json,pathlib,sys
           r=[json.loads(p.read_text()) for p in pathlib.Path('reports').rglob('report.json')]
-          print(json.dumps([{k:x.get(k) for k in ('city','status','rows','valid_rows','error','attempts','backup_status','backup_rows','backup_valid_rows','backup_error')} for x in r],ensure_ascii=False,indent=2))
+          print(json.dumps([{k:x.get(k) for k in ('city','status','rows','valid_rows','error','attempts')} for x in r],ensure_ascii=False,indent=2))
           pathlib.Path('all-download-results.json').write_text(json.dumps(r,ensure_ascii=False,indent=2))
-          ok=len(r)==22 and all(x['status']=='format_verified' or x.get('backup_status')=='format_verified' for x in r)
+          ok=len(r)==22 and all(x['status']=='format_verified' for x in r)
           sys.exit(0 if ok else 1)
           PY
       - uses: actions/upload-artifact@v4

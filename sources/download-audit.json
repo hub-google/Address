@@ -28,17 +28,7 @@
     "version": "2026-11-04",
     "source": "臺中市政府數位發展局",
     "index": true,
-    "license": "政府資料開放授權條款第1版",
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-11-18-z509n/Taichung_2026_10.zip",
-      "crs": "EPSG:3826",
-      "latitude_field": "y_3826",
-      "longitude_field": "x_3826",
-      "upstream": "https://data.gov.tw/dataset/177460",
-      "attribution": "Taichung City Government Civil Affairs Bureau, 2026",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/txg/regionwide.json"
-    }
+    "license": "政府資料開放授權條款第1版"
   },
   {
     "city": "臺北市",
@@ -88,20 +78,7 @@
     "code": "E",
     "source": "高雄市政府民政局",
     "version": "2026-06",
-    "crs": "EPSG:3826",
-    "alternatives": [
-      "https://openapi.kcg.gov.tw/Api/Service/Get/dd664f27-ddce-4721-88ef-3ece67308d77"
-    ],
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-hc9vz/kaohsiung_2026_06.zip",
-      "crs": "EPSG:4326",
-      "latitude_field": "y_4326",
-      "longitude_field": "x_4326",
-      "upstream": "https://data.kcg.gov.tw/DataSet/Detail/1d7e3a54-6884-4cb0-b07c-c7c9cd411414",
-      "attribution": "Kaohsiung City Government Civil Affairs Bureau",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/khh/regionwide.json"
-    }
+    "crs": "EPSG:3826"
   },
   {
     "city": "新竹市",
@@ -125,17 +102,7 @@
         "district": "東區",
         "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/7b0186f0-6bad-45db-8ddf-dfaa97a942da.csv"
       }
-    ],
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2025-01-08-4wtub/hsinchu_city.csv.zip",
-      "crs": "EPSG:4326",
-      "latitude_field": "Y",
-      "longitude_field": "X",
-      "upstream": "https://data.gov.tw/dataset/157547",
-      "attribution": "Hsinchu City Civil Affairs Office",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/hsz/regionwide.json"
-    }
+    ]
   },
   {
     "city": "苗栗縣",
@@ -164,16 +131,6 @@
         "url": "https://opendata.yunlin.gov.tw/Common/OpenDataFileHit.ashx?fsn=ECFDE01A5BE32668"
       }
     ],
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2025-07-22-3tkao/Yunlin_2025_05_05.zip",
-      "crs": "EPSG:3826",
-      "latitude_field": "y_3826",
-      "longitude_field": "x_3826",
-      "upstream": "https://data.gov.tw/dataset/166201",
-      "attribution": "Yunlin County Government",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/yun/regionwide.json"
-    },
     "crs": "EPSG:3826",
     "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
     "crs_reference": "https://schema.gov.tw/lists/161",
@@ -189,17 +146,7 @@
     "code": "Q",
     "source": "嘉義縣政府",
     "version": "2026-03-27",
-    "crs": null,
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-09-03-jach6/ChiayiCounty_2026_09.zip",
-      "crs": "EPSG:3826",
-      "latitude_field": "y_3826",
-      "longitude_field": "x_3826",
-      "upstream": "https://data.gov.tw/dataset/172873",
-      "attribution": "Chiayi County Government",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/cyq/regionwide.json"
-    }
+    "crs": null
   },
   {
     "city": "屏東縣",
@@ -210,17 +157,7 @@
     "code": "T",
     "source": "屏東縣政府",
     "version": "2026-09-14",
-    "crs": null,
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-11-18-fpezf/Pingtung_2026_09.zip",
-      "crs": "EPSG:4326",
-      "latitude_field": "y_4326",
-      "longitude_field": "x_4326",
-      "upstream": "https://data.gov.tw/dataset/170847",
-      "attribution": "Pingtung County Government",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/pif/regionwide.json"
-    }
+    "crs": null
   },
   {
     "city": "花蓮縣",
@@ -244,17 +181,7 @@
     "code": "X",
     "source": "澎湖縣政府",
     "version": "2024-09-26",
-    "crs": null,
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-jjevw/Penghu_2026_05.zip",
-      "crs": "EPSG:4326",
-      "latitude_field": "y_4326",
-      "longitude_field": "x_4326",
-      "upstream": "https://data.gov.tw/dataset/170852",
-      "attribution": "Penghu County Government",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/pen/regionwide.json"
-    }
+    "crs": null
   },
   {
     "city": "金門縣",
@@ -266,16 +193,6 @@
     "source": "金門縣民政處",
     "version": "metadata-date-unverified",
     "crs": "EPSG:3825",
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-o7emf/kinmen_2026_06.zip",
-      "crs": "EPSG:3825",
-      "latitude_field": "y_3826",
-      "longitude_field": "x_3826",
-      "upstream": "https://data.gov.tw/dataset/171571",
-      "attribution": "Kinmen County Civil Affairs Office",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/kin/regionwide.json"
-    },
     "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
     "crs_reference": "https://schema.gov.tw/lists/161"
   },
@@ -289,16 +206,6 @@
     "source": "基隆市政府民政處",
     "version": "2026-10",
     "crs": "EPSG:3826",
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-p46b9/keelung_2026_06.zip",
-      "crs": "EPSG:3826",
-      "latitude_field": "y_3826",
-      "longitude_field": "x_3826",
-      "upstream": "https://www.klcg.gov.tw/tw/civil/2209-292163.html",
-      "attribution": "Keelung City Government Civil Affairs Bureau",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/kee/regionwide.json"
-    },
     "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
     "crs_reference": "https://schema.gov.tw/lists/161",
     "license_reference": "https://www.klcg.gov.tw/tw/klcg1/3259-110276.html"
@@ -312,17 +219,7 @@
     "source": "新竹縣政府民政處",
     "version": "2026-03-05",
     "crs": null,
-    "license": "政府資料開放授權條款第1版",
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-gni20/Hsinchu_county_2026_06.zip",
-      "crs": "EPSG:4326",
-      "latitude_field": "y_4326",
-      "longitude_field": "x_4326",
-      "upstream": "https://data.gov.tw/dataset/172380",
-      "attribution": "Hsinchu County Civil Affairs Office",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/hsq/regionwide.json"
-    }
+    "license": "政府資料開放授權條款第1版"
   },
   {
     "city": "彰化縣",
@@ -334,16 +231,6 @@
     "version": "2025-06-25",
     "crs": "EPSG:3826",
     "license": "政府資料開放授權條款第1版",
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-h1b1t/Changua_2026_06.zip",
-      "crs": "EPSG:3826",
-      "latitude_field": "y_3826",
-      "longitude_field": "x_3826",
-      "upstream": "https://data.gov.tw/dataset/170727",
-      "attribution": "Changhua County Government Civil Affairs Office",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/cha/regionwide.json"
-    },
     "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
     "crs_reference": "https://schema.gov.tw/lists/161"
   },
@@ -364,7 +251,6 @@
     "city": "宜蘭縣",
     "status": "not_verified",
     "page": "https://lifemap.e-land.gov.tw/yilan_portal_apply/default.aspx",
-    "candidate_service": "https://wa.e-land.gov.tw/arcgis/rest/services/Ilan/Address/MapServer/6",
     "note": "Historical OpenAddresses source; verify availability and redistribution permission, not assumed open.",
     "restriction_reference": "https://planning.e-land.gov.tw/cp.aspx?n=9319"
   },
@@ -376,16 +262,6 @@
     "source": "臺東縣政府",
     "version": "2025-05-20",
     "url": "https://ttone.taitung.gov.tw/download?id=dhHIYU0Y8nwyyZA%2BM4KOXg%3D%3D",
-    "backup": {
-      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-09-03-rde8x/Taitung_2026_09.zip",
-      "crs": "EPSG:3826",
-      "latitude_field": "y_3826",
-      "longitude_field": "x_3826",
-      "upstream": "https://data.gov.tw/dataset/165619",
-      "attribution": "Taitung County Government",
-      "license": "https://data.gov.tw/license",
-      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/ttt/regionwide.json"
-    },
     "license": "政府資料開放授權條款第1版",
     "license_reference": "https://data.gov.tw/dataset/165619"
   },

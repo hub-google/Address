@@ -1,0 +1,149 @@
+{
+  "note": "僅保留歷史稽核來源追溯；禁止正式匯入、禁止自動下載、不得視為官方來源驗收成功。",
+  "references": [
+    {
+      "city": "臺中市",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-11-18-z509n/Taichung_2026_10.zip",
+      "crs": "EPSG:3826",
+      "latitude_field": "y_3826",
+      "longitude_field": "x_3826",
+      "upstream": "https://data.gov.tw/dataset/177460",
+      "attribution": "Taichung City Government Civil Affairs Bureau, 2026",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/txg/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "高雄市",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-hc9vz/kaohsiung_2026_06.zip",
+      "crs": "EPSG:4326",
+      "latitude_field": "y_4326",
+      "longitude_field": "x_4326",
+      "upstream": "https://data.kcg.gov.tw/DataSet/Detail/1d7e3a54-6884-4cb0-b07c-c7c9cd411414",
+      "attribution": "Kaohsiung City Government Civil Affairs Bureau",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/khh/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "新竹市",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2025-01-08-4wtub/hsinchu_city.csv.zip",
+      "crs": "EPSG:4326",
+      "latitude_field": "Y",
+      "longitude_field": "X",
+      "upstream": "https://data.gov.tw/dataset/157547",
+      "attribution": "Hsinchu City Civil Affairs Office",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/hsz/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "雲林縣",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2025-07-22-3tkao/Yunlin_2025_05_05.zip",
+      "crs": "EPSG:3826",
+      "latitude_field": "y_3826",
+      "longitude_field": "x_3826",
+      "upstream": "https://data.gov.tw/dataset/166201",
+      "attribution": "Yunlin County Government",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/yun/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "嘉義縣",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-09-03-jach6/ChiayiCounty_2026_09.zip",
+      "crs": "EPSG:3826",
+      "latitude_field": "y_3826",
+      "longitude_field": "x_3826",
+      "upstream": "https://data.gov.tw/dataset/172873",
+      "attribution": "Chiayi County Government",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/cyq/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "屏東縣",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-11-18-fpezf/Pingtung_2026_09.zip",
+      "crs": "EPSG:4326",
+      "latitude_field": "y_4326",
+      "longitude_field": "x_4326",
+      "upstream": "https://data.gov.tw/dataset/170847",
+      "attribution": "Pingtung County Government",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/pif/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "澎湖縣",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-jjevw/Penghu_2026_05.zip",
+      "crs": "EPSG:4326",
+      "latitude_field": "y_4326",
+      "longitude_field": "x_4326",
+      "upstream": "https://data.gov.tw/dataset/170852",
+      "attribution": "Penghu County Government",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/pen/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "金門縣",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-o7emf/kinmen_2026_06.zip",
+      "crs": "EPSG:3825",
+      "latitude_field": "y_3826",
+      "longitude_field": "x_3826",
+      "upstream": "https://data.gov.tw/dataset/171571",
+      "attribution": "Kinmen County Civil Affairs Office",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/kin/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "基隆市",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-p46b9/keelung_2026_06.zip",
+      "crs": "EPSG:3826",
+      "latitude_field": "y_3826",
+      "longitude_field": "x_3826",
+      "upstream": "https://www.klcg.gov.tw/tw/civil/2209-292163.html",
+      "attribution": "Keelung City Government Civil Affairs Bureau",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/kee/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "新竹縣",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-gni20/Hsinchu_county_2026_06.zip",
+      "crs": "EPSG:4326",
+      "latitude_field": "y_4326",
+      "longitude_field": "x_4326",
+      "upstream": "https://data.gov.tw/dataset/172380",
+      "attribution": "Hsinchu County Civil Affairs Office",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/hsq/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "彰化縣",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-h1b1t/Changua_2026_06.zip",
+      "crs": "EPSG:3826",
+      "latitude_field": "y_3826",
+      "longitude_field": "x_3826",
+      "upstream": "https://data.gov.tw/dataset/170727",
+      "attribution": "Changhua County Government Civil Affairs Office",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/cha/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    },
+    {
+      "city": "臺東縣",
+      "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-09-03-rde8x/Taitung_2026_09.zip",
+      "crs": "EPSG:3826",
+      "latitude_field": "y_3826",
+      "longitude_field": "x_3826",
+      "upstream": "https://data.gov.tw/dataset/165619",
+      "attribution": "Taitung County Government",
+      "license": "https://data.gov.tw/license",
+      "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/ttt/regionwide.json",
+      "status": "third_party_unverified_not_approved"
+    }
+  ]
+}
