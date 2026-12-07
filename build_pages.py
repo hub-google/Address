@@ -69,8 +69,8 @@ def build(db_path,report_path,site):
     try:
         import resource
         soft,hard=resource.getrlimit(resource.RLIMIT_NOFILE)
-        target=min(8192,hard) if hard!=resource.RLIM_INFINITY else 8192
-        if target>soft: resource.setrlimit(resource.RLIMIT_NOFILE,(target,hard))
+        fd_target=min(8192,hard) if hard!=resource.RLIM_INFINITY else 8192
+        if fd_target>soft: resource.setrlimit(resource.RLIMIT_NOFILE,(fd_target,hard))
         soft=resource.getrlimit(resource.RLIMIT_NOFILE)[0]
         max_open=min(4096,max(64,soft-128))
     except (ImportError,OSError,ValueError):
