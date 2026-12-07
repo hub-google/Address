@@ -8,7 +8,7 @@ def main():
     if not token: raise SystemExit("HF_TOKEN is not configured in this repository")
     repo=os.environ.get("HF_DATASET_REPO") or "hub-google/Address"
     api=HfApi(token=token)
-    api.create_repo(repo_id=repo,repo_type="dataset",private=True,exist_ok=True)
+    api.repo_info(repo_id=repo,repo_type="dataset")  # OIDC publisher has content permissions only; repo provisioned once
     root=Path("data"); report=root/"real-report.json"
     if not report.exists(): raise SystemExit("missing source audit")
     data=validate(root)
