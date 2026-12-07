@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        city: [基隆市, 新竹市, 雲林縣, 南投縣, 臺東縣, 金門縣]
+        city: [新竹市]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

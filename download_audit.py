@@ -32,7 +32,7 @@ def csv_tables(p):
     if data[:2]==b"PK":
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             if z.testzip():raise ValueError("ZIP CRC failed")
-            items=[x for x in z.infolist() if x.filename.lower().endswith(".csv") and not x.is_dir()]
+            items=[x for x in z.infolist() if x.filename.lower().endswith(".csv") and not x.is_dir() and not any(part.startswith("._") or part=="__MACOSX" for part in Path(x.filename).parts)]
             if items:
                 for item in items:yield from decode_csv(z.read(item),item.filename)
                 return
