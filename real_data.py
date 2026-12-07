@@ -63,6 +63,17 @@ def get(r,*names):
     for name in names:
         if key(name) in r and r[key(name)]: return r[key(name)]
     return ""
+def statistical_district_code(code):
+    # MOI/NLSC 8-digit codes: metropolitan city prefix CC000 + district ordinal*10.
+    # DGBAS metropolitan statistical codes: CC + 3-digit ordinal + 00.
+    # Example verified against both Tainan government code tables:
+    # 67000010 -> 6700100; 67000370 -> 6703700.
+    if not re.fullmatch(r"\d{8}",code) or not code.endswith("0"):return None
+    if code[:5] in {"63000","64000","65000","66000","67000","68000"}:
+        ordinal=int(code[5:])//10
+        return code[:2]+f"{ordinal:03d}00" if ordinal else None
+    return code[:-1] if code.startswith(("100","090")) else None
+
 def district_map(spec):
     # DGBAS administrative-area codes: https://www.stat.gov.tw/public/Attachment/552516281BYSD8TA1.pdf
     # Taoyuan source uses seven-digit statistical codes, not NLSC's eight-digit MOI codes.
@@ -87,7 +98,8 @@ def district_map(spec):
             if fields.get(k):
                 code=fields[k];m[code]=name
                 # Seven-digit legacy codes: only use exact eight-digit codes with a terminal zero.
-                if len(code)==8 and code.endswith("0") and code[:-1] not in m:m[code[:-1]]=name
+                legacy=statistical_district_code(code)
+                if legacy and legacy not in m:m[legacy]=name
                 m[name]=name
     if not m: raise ValueError("NLSC district XML not recognized")
     return m
@@ -125,6 +137,8 @@ def parse_doorplate(addr):
     # syntax is reduced to the building entrance. The address engine retains the
     # user's floor in output, and refuses conflicting coordinates.
     s=clean(addr)
+    # Registered floor suffix without a separator: 215號2樓1 -> 215號2樓之1.
+    s=re.sub(r"(號(?:之\d+)?\d+樓)(\d+)$",r"\1之\2",s)
     base,floor=door_and_floor(s)
     return base
 def process(spec,db,prefetched=None):
@@ -140,11 +154,14 @@ def process(spec,db,prefetched=None):
             for row in rows(path):
                 link=get(row,"地圖網址","下載網址")
                 label=get(row,"檔案名稱","圖資特色")
-                if link.startswith("https://") and "taichung.gov.tw" in (urlparse(link).hostname or "") and (urlparse(link).hostname or "").endswith(".taichung.gov.tw"):
-                    links.append((label,link))
+                if link.startswith(("https://","http://")):
+                    host=urlparse(link).hostname or ""
+                    if host=="taichung.gov.tw" or host.endswith(".taichung.gov.tw"):
+                        links.append((label,link.replace("http://","https://",1) if link.startswith("http://") else link))
+                    else: print("TAICHUNG_EXTERNAL_LINK_REVIEW "+json.dumps({"label":label,"host":host,"url":link},ensure_ascii=False),flush=True)
             if not links: raise ValueError("no trusted monthly data link")
             def month(v):
-                m=re.search(r"115年?\D*(\d{1,2})月",v[0])
+                m=re.search(r"115年?\D*(\d{1,2})月",v[0]) or re.search(r"115[./_-]?(0[1-9]|1[0-2])(?:\D|$)",v[0])
                 return int(m[1]) if m and 1<=int(m[1])<=12 else -1
             dated=[x for x in links if month(x)>0]
             if not dated: raise ValueError("monthly version cannot be verified")

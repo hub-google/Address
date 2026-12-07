@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - '.github/workflows/nationwide.yml'
+      - 'real_data.py'
+      - 'sources/catalog.json'
 permissions:
   contents: read
 jobs:
@@ -30,6 +32,8 @@ jobs:
         run: |
           test -s data/address.sqlite || python real_data.py --cities 臺北市 新北市 桃園市
           python real_data.py --extend --allow-partial
+      - name: 重新稽核尚未匯入來源的欄位及座標格式
+        run: python source_audit.py
       - name: 保存擴充資料庫
         uses: actions/cache/save@v4
         with:
@@ -49,5 +53,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nationwide-data-audit
-          path: data/real-report.json
+          path: |
+            data/real-report.json
+            source-audit.json
           retention-days: 14

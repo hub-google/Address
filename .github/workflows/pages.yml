@@ -1,14 +1,16 @@
 name: 地址工具｜真實資料建置與網站發布
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [全台門牌資料增量建置]
+    types: [completed]
+    branches: [main]
   push:
     paths:
       - 'web/**'
       - 'build_pages.py'
       - 'build_admin.py'
       - 'tests/admin-normalization.mjs'
-      - 'real_data.py'
-      - 'sources/catalog.json'
       - 'tests/pages-smoke.mjs'
       - 'tests/csv-parser.mjs'
       - '.github/workflows/pages.yml'
@@ -21,6 +23,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -39,14 +42,15 @@ jobs:
           python -m unittest discover -s tests -v
       - name: 還原已驗證的門牌資料快取
         id: dbcache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-publish-v4-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
+          key: address-publish-v5-${{ github.run_id }}
           restore-keys: |
             address-nationwide-
+            address-publish-v4-
             address-db-v3-taipei-
             address-db-v2-
       - name: 從HF還原真實資料，若未有資料則下載

@@ -37,8 +37,9 @@ def probe(spec):
             if i>=100:break
             for k,v in row.items():
                 if k is None or not v:continue
-                if re.search("座標|坐標|longitude|latitude|x382[567]|y382[567]",key(k),re.I):
-                    try:numeric.setdefault(k,[]).append(float(v))
+                if re.search("座標|坐標|longitude|latitude|x382[567]|y382[567]|xcoordinate|ycoordinate",key(k),re.I):
+                    try:
+                        n=float(v);numeric.setdefault(k,[]).append(n)
                     except ValueError:pass
                 if re.search("代碼|areacode|towncode|countycode",key(k),re.I):
                     codes.setdefault(k,set()).add(v.strip())
