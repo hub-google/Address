@@ -137,6 +137,10 @@ def main():
         except Exception as err:
             warnings.append(label+": "+str(err)[:350])
             external[label]={"source":source,"status":"unavailable","error":str(err)[:350]}
+    # Refuse a release without independently verified geometry. Otherwise a
+    # transient source outage would silently disable the coordinate warning list.
+    if len(geo)<368 or len({c for c,d in geo})!=22:
+        raise RuntimeError("368行政區界線未通過驗證，拒絕產生失去座標品質檢查的正式資料")
     # TWD97 geographic boundaries differ from WGS84 by much less than this conservative buffer.
     # Buffer is only a review flag (~250m), not a claim of survey precision.
     buffered={k:v.buffer(.0025) for k,v in geo.items()}
