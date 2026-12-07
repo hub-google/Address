@@ -1,0 +1,65 @@
+export const CITIES="臺北市 新北市 桃園市 臺中市 臺南市 高雄市 基隆市 新竹市 嘉義市 新竹縣 苗栗縣 彰化縣 南投縣 雲林縣 嘉義縣 屏東縣 宜蘭縣 花蓮縣 臺東縣 澎湖縣 金門縣 連江縣".split(" ");
+const aliases=Object.fromEntries(CITIES.flatMap(c=>[[c,c],[c.replace("臺","台"),c]]));
+Object.assign(aliases,{"北市":"臺北市","新北":"新北市","中市":"臺中市","南市":"臺南市","高市":"高雄市","桃市":"桃園市","台北":"臺北市","臺北":"臺北市"});
+const CN="零一二三四五六七八九";
+const old=Object.entries({"台北縣":"新北市","臺北縣":"新北市","桃園縣":"桃園市","台中縣":"臺中市","臺中縣":"臺中市","台南縣":"臺南市","臺南縣":"臺南市","高雄縣":"高雄市"});
+const formerDistricts={"新北市":"板橋市 三重市 中和市 永和市 新莊市 新店市 土城市 蘆洲市 汐止市 樹林市 三峽鎮 淡水鎮 瑞芳鎮 鶯歌鎮 五股鄉 泰山鄉 林口鄉 深坑鄉 石碇鄉 坪林鄉 三芝鄉 石門鄉 八里鄉 平溪鄉 雙溪鄉 貢寮鄉 金山鄉 萬里鄉 烏來鄉","桃園市":"桃園市 中壢市 平鎮市 八德市 楊梅市 蘆竹市 大溪鎮 龜山鄉 大園鄉 觀音鄉 新屋鄉 龍潭鄉 復興鄉"};
+function number(s){s=s.replaceAll("〇","零").replaceAll("兩","二").replace(/[壹貳參肆伍陸柒捌玖拾佰仟]/g,c=>"一二三四五六七八九十百千"["壹貳參肆伍陸柒捌玖拾佰仟".indexOf(c)]);if(!/[十百千]/.test(s))return String(Number([...s].map(x=>CN.includes(x)?CN.indexOf(x):x).join("")));if(/\d/.test(s))return null;let total=0,d=0;for(const c of s){if(CN.includes(c))d=CN.indexOf(c);else{total+=(d||1)*({"十":10,"百":100,"千":1000}[c]);d=0}}return String(total+d)}
+export function clean(input){let s=String(input??"").normalize("NFKC").replace(/\s+/gu,"");s=s.replace(/^\d{3}(?:\d{2,3})?(?=[\u3400-\u9fff])/u,"");for(const [a,b] of old){if(s.startsWith(a)){let tail=s.slice(a.length);for(const d of (formerDistricts[b]||"").split(" ").filter(Boolean)){if(tail.startsWith(d)){tail=d.slice(0,-1)+"區"+tail.slice(d.length);break}}s=b+tail;break}}for(const [a,b] of Object.entries(aliases).sort((a,b)=>b[0].length-a[0].length)){if(s.startsWith(a)){if(["新北","台北","臺北"].includes(a)&&!/^[\u4e00-\u9fff]{1,5}區/.test(s.slice(a.length)))continue;s=b+s.slice(a.length);break}}return s.replace(/([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)(段|巷|弄|衖|號|樓|鄰)/g,(m,n,u)=>{const x=number(n);if(x===null||!Number.isFinite(Number(x)))return m;return (u==="段"&&Number(x)>0&&Number(x)<10?CN[Number(x)]:x)+u}).replace(/(號(?:之\d+)?)([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)[fF樓](?:[-之]([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+))?$/g,(m,h,n,sub)=>{const a=number(n),b=sub?number(sub):null;return a===null||(sub&&b===null)?m:h+a+"樓"+(sub?"之"+b:"")}).replace(/(號(?:之\d+)?)地下(?:室)?(?:([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)[層樓])?(?:之([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+))?$/g,(m,h,n,sub)=>{const a=n?number(n):null,b=sub?number(sub):null;return (n&&a===null)||(sub&&b===null)?m:h+"地下"+(n?a+"樓":"室")+(sub?"之"+b:"")}).replace(/(\d+)[-之](\d+)號/g,"$1之$2號")}
+export function parts(s){const city=CITIES.find(c=>s.startsWith(c))||"";const rest=s.slice(city.length);const m=city?/^([\u4e00-\u9fff]{1,6}?[區鎮鄉市])(.+)$/.exec(rest):null;return {city,district:m?m[1]:"",body:m?m[2]:rest}}
+export function prepare(raw){const normalized=clean(raw);const m=/^(.+?號(?:之\d+)?)(地下(?:\d+樓|室)(?:之\d+)?|\d+樓(?:之\d+)?(?:\d+室)?)?$/.exec(normalized);const base=m?m[1]:normalized,floor=m?.[2]||"";const p=parts(base);return {raw,normalized,base,floor,...p,valid:normalized.length<=200&&/\d+號(?:之\d+)?$/.test(base)}}
+export function bucket(body){let h=2166136261;for(const b of new TextEncoder().encode(body)){h=Math.imul(h^b,16777619)>>>0}return (h&4095).toString(16).padStart(3,"0")}
+export function match(p,rows,meta){
+  const out={address:p.normalized,longitude:null,latitude:null,status:"not_found",candidates:[],warning:""};
+  if(!p.valid)return {...out,status:"invalid"};
+  if(!meta.total||(p.city&&!meta.cities[p.city]))return {...out,status:"data_unavailable"};
+  const matches=rows.filter(r=>r[0]===p.body&&(!p.city||r[1].startsWith(p.city))&&(!(p.city&&p.district)||r[1]===p.base));
+  const unique=[...new Map(matches.map(r=>[JSON.stringify(r.slice(1,4)),r])).values()];
+  if(!unique.length)return out;
+  unique.sort((a,b)=>a[1].localeCompare(b[1],"zh-TW")||a[2]-b[2]||a[3]-b[3]);
+  const candidates=unique.map(r=>({address:r[1]+p.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],precision:"doorplate"}));
+  const incomplete=!(p.city&&p.district);
+  const multiple=candidates.length>1;
+  const warning=multiple?"輸入地址有 "+candidates.length+" 個可能結果（或座標不同）。目前暫顯示第一筆，請確認或選擇其他候選。":incomplete?"原始地址缺少縣市或行政區，已依目前收錄資料補全唯一門牌；其他未收錄地區仍可能有同名地址。":"";
+  return {...out,...candidates[0],status:multiple?"ambiguous":incomplete?"inferred":"matched",warning,candidates:multiple?candidates:[]};
+}
+export const HEADERS=["地址","正規化後地址","緯度","經度"];
+function oneColumn(rows){
+  if(!rows.length||String(rows[0][0]??"").replace(/^\ufeff/,"").trim()!=="地址"||rows[0].length!==1||rows.slice(1).some(r=>r.length>1&&r.slice(1).some(x=>String(x??"").trim()!=="")))throw Error("請使用一欄「地址」，第一列為欄名");
+  return rows.slice(1).map(r=>String(r[0]??""));
+}
+export function parseCSV(text){
+  text=text.replace(/^\ufeff/,"");
+  const rows=[];let row=[],cell="",quoted=false,closed=false;
+  const field=()=>{row.push(cell);cell="";closed=false};
+  const endRow=()=>{field();rows.push(row);row=[]};
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else{quoted=false;closed=true}}else cell+=c;continue}
+    if(c===","){field();continue}
+    if(c==="\r"||c==="\n"){if(c==="\r"&&text[i+1]==="\n")i++;endRow();continue}
+    if(closed){if(c===" "||c==="\t")continue;throw Error("CSV 引號格式錯誤")}
+    if(c==='"'&&cell===""){quoted=true;continue}
+    if(c==='"')throw Error("CSV 引號格式錯誤");
+    cell+=c;
+  }
+  if(quoted)throw Error("CSV 引號未結束");
+  if(cell!==""||row.length||closed)endRow();
+  return rows;
+}
+export function readRows(XLSX,bytes,name){
+  if(/\.csv$/i.test(name)){
+    let text;
+    try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes)}catch{try{text=new TextDecoder("big5",{fatal:true}).decode(bytes)}catch{throw Error("CSV 編碼無法辨識，請使用 UTF-8 或 Big5")}}
+    return oneColumn(parseCSV(text));
+  }
+  if(!/\.(xlsx|xls)$/i.test(name))throw Error("請選擇 Excel 或 CSV 檔案");
+  if(!XLSX)throw Error("Excel 元件載入失敗，請重新整理");
+  const wb=XLSX.read(new Uint8Array(bytes),{type:"array",raw:true,cellFormula:false});
+  const sheet=wb.Sheets[wb.SheetNames[0]];
+  if(!sheet)throw Error("檔案沒有工作表");
+  const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",blankrows:true,raw:false});
+  if(rows[0])while(rows[0].length>1&&rows[0].at(-1)==="")rows[0].pop();
+  return oneColumn(rows);
+}
+export function csvText(rows){const safe=v=>{let s=String(v??"");if(typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};return "\ufeff"+rows.map(r=>r.map(safe).join(",")).join("\r\n")}

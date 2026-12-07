@@ -21,11 +21,18 @@ function renderSingle(){
     b.onclick=()=>{single={...single,...c,warning:"原始輸入有多個可能結果；目前顯示您選擇的候選門牌。"};renderSingle()};
     $("candidates").append(b);
   }
-  $("map").hidden=single.latitude==null||single.longitude==null;
-  if(!$("map").hidden)$("map").href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(single.latitude+","+single.longitude);
+  const map=$("map"),panel=$("map-panel"),frame=$("mini-map");
+  const validPoint=Number.isFinite(single.latitude)&&Number.isFinite(single.longitude);
+  map.hidden=panel.hidden=!validPoint;
+  if(validPoint){
+    const point=single.latitude+","+single.longitude;
+    map.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(point);
+    const src="https://maps.google.com/maps?q="+encodeURIComponent(point)+"&z=17&hl=zh-TW&output=embed";
+    if(frame.getAttribute("src")!==src)frame.src=src;
+  }else frame.removeAttribute("src");
   $("single-result").hidden=false;
 }
-$("single-form").onsubmit=async e=>{e.preventDefault();$("lookup").disabled=true;$("single-status").textContent="查詢中…";$("single-result").hidden=true;try{await ready;single=await query(prepare($("address").value));renderSingle()}finally{$("lookup").disabled=false}};
+$("single-form").onsubmit=async e=>{e.preventDefault();$("lookup").disabled=true;$("single-status").textContent="查詢中…";$("single-result").hidden=true;$("mini-map").removeAttribute("src");try{await ready;single=await query(prepare($("address").value));renderSingle()}finally{$("lookup").disabled=false}};
 $("copy").onclick=async()=>{if(single)try{await navigator.clipboard.writeText([single.address,single.latitude??"",single.longitude??""].join("\t"));$("single-status").textContent="已複製"}catch{$("single-status").textContent="無法複製，請手動選取"}};
 function save(name,text){let url=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));let a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function excel(name,rows){if(!XLSX.utils?.book_new)throw Error("Excel 元件載入失敗");const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:42},{wch:42},{wch:17},{wch:17}];XLSX.utils.book_append_sheet(wb,ws,"地址");XLSX.writeFile(wb,name)}

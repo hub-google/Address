@@ -1,0 +1,60 @@
+import {chromium} from "playwright";
+import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
+import {gunzipSync} from "node:zlib";
+import {spawn} from "node:child_process";
+import assert from "node:assert/strict";
+import * as old from "./dirty-baseline-engine.mjs";
+import * as current from "../web/engine.mjs";
+import * as X from "../_site/vendor/xlsx.mjs";
+const root="test-evidence";mkdirSync(root,{recursive:true});
+const cases=JSON.parse(readFileSync(root+"/cases.json","utf8"));
+const manifest=JSON.parse(readFileSync("_site/data/manifest.json","utf8"));
+const shards=new Map();
+function rows(key){if(!manifest.buckets.includes(key))return [];if(!shards.has(key))shards.set(key,JSON.parse(gunzipSync(readFileSync("_site/data/"+manifest.revision+"/"+key+".json.gz")).toString("utf8")));return shards.get(key)}
+function km(lat,lon,x,y){const r=Math.PI/180,a=Math.sin((x-lat)*r/2)**2+Math.cos(lat*r)*Math.cos(x*r)*Math.sin((y-lon)*r/2)**2;return 6371000*2*Math.asin(Math.min(1,Math.sqrt(a)))}
+function evaluate(engine,c){
+ const p=engine.prepare(c.raw),r=engine.match(p,rows(engine.bucket(p.body)),manifest);
+ const dist=Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)?km(c.reference_lat,c.reference_lon,r.latitude,r.longitude):null;
+ const correct=r.address===c.expected;
+ return {status:r.status,address:r.address,lat:r.latitude,lon:r.longitude,correct,meters:dist,reason:!manifest.cities[c.city]?"縣市尚無門牌資料":!correct?"正規化／匹配不符":dist===null?"未取得座標":dist>50?"與郵局參考點相差超過50公尺":"通過"};
+}
+const records=cases.map(c=>({...c,before:evaluate(old,c),after:evaluate(current,c)}));
+const headers=["ID","縣市","據點","測試類型","原始地址","預期地址","參考緯度","參考經度","初測狀態","初測地址","初測緯度","初測經度","初測差距(m)","初測判定","修正後狀態","修正後地址","修正後緯度","修正後經度","修正後差距(m)","修正後判定","來源"];
+const table=[headers,...records.map(r=>[r.id,r.city,r.facility,r.kind,r.raw,r.expected,r.reference_lat,r.reference_lon,r.before.status,r.before.address,r.before.lat,r.before.lon,r.before.meters,r.before.reason,r.after.status,r.after.address,r.after.lat,r.after.lon,r.after.meters,r.after.reason,r.source])];
+const book=X.utils.book_new();X.utils.book_append_sheet(book,X.utils.aoa_to_sheet(table),"110筆測試結果");X.utils.book_append_sheet(book,X.utils.aoa_to_sheet([["地址"],...cases.map(c=>[c.raw])]),"測試輸入");X.writeFile(book,root+"/110-cases-results.xlsx");
+const input=[["地址"],...cases.map(c=>[c.raw])];writeFileSync(root+"/110-input.csv",current.csvText(input));
+const inputBook=X.utils.book_new();X.utils.book_append_sheet(inputBook,X.utils.aoa_to_sheet(input),"地址");X.writeFile(inputBook,root+"/110-input.xlsx");
+const server=spawn("python",["-m","http.server","8766","--bind","127.0.0.1","--directory","_site"],{stdio:"ignore"});let browser;
+const summary={total:cases.length,cities:22,before:{},after:{}};
+for(const key of ["before","after"])for(const row of records)summary[key][row[key].reason]=(summary[key][row[key].reason]||0)+1;
+try{
+ for(let i=0;i<60;i++){try{if((await fetch("http://127.0.0.1:8766/")).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch({headless:true});const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:1000}});
+ await page.goto("http://127.0.0.1:8766/");await page.locator('#coverage[data-ready="true"]').waitFor();
+ // Inspect real browser results for every row, not just direct engine calls.
+ for(const ext of ["csv","xlsx"]){
+  await page.locator("#file").setInputFiles(root+"/110-input."+ext);await page.locator("#batch").click();await page.waitForFunction(()=>!document.getElementById("batch").disabled,null,{timeout:120000});
+  assert.ok(await page.locator("#exports").isVisible(),await page.locator("#batch-status").textContent());
+  const dl=page.waitForEvent("download");await page.locator(ext==="csv"?"csv":"excel").click();const d=await dl;await d.saveAs(root+"/browser-output."+ext);
+  const actual=ext==="csv"?current.parseCSV(readFileSync(root+"/browser-output.csv","utf8")):X.utils.sheet_to_json(X.read(readFileSync(root+"/browser-output.xlsx"),{type:"buffer"}).Sheets["地址"],{header:1,defval:""});
+  assert.deepEqual(actual[0],["地址","正規化後地址","緯度","經度"]);assert.equal(actual.length,111);
+  let differences=0;
+  for(let i=0;i<records.length;i++){const a=actual[i+1],r=records[i].after;const ambiguous=r.status==="ambiguous";const normalized=ambiguous?current.prepare(records[i].raw).normalized:r.address;const lat=ambiguous?null:r.lat,lon=ambiguous?null:r.lon;if(a[0]!==records[i].raw||a[1]!==normalized||!(lat==null?a[2]===""||a[2]==null:Math.abs(Number(a[2])-lat)<1e-9)||!(lon==null?a[3]===""||a[3]==null:Math.abs(Number(a[3])-lon)<1e-9))differences++}
+  summary[ext]={rows:actual.length-1,engineOutputDifferences:differences,status:await page.locator("#batch-status").textContent()};
+  await page.screenshot({path:root+"/batch-"+ext+".png",fullPage:true});assert.equal(differences,0);
+ }
+ const sample=records.find(r=>r.after.lat!=null&&r.after.lon!=null&&r.after.status!=="ambiguous");
+ assert.ok(sample,"no actual matched address for map test");
+ await page.locator("#address").fill(sample.raw);await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);
+ assert.ok(await page.locator("#map-panel").isVisible());
+ const coords=sample.after.lat+","+sample.after.lon;
+ const frame=await page.locator("#mini-map").getAttribute("src"),href=await page.locator("#map").getAttribute("href");
+ assert.equal(new URL(frame).searchParams.get("q"),coords);assert.equal(new URL(href).searchParams.get("query"),coords);
+ summary.map={iframeUrl:frame,externalLink:href,actualCoordinatesVerified:true};
+ // External Google rendering is a separate check; do not confuse an iframe URL with rendered imagery.
+ await page.waitForTimeout(4000);const mapFrame=page.frames().find(f=>f.url().includes("maps.google."));
+ summary.map.frameUrl=mapFrame?.url()||null;
+ await page.screenshot({path:root+"/single-map.png",fullPage:true});
+}finally{
+ await browser?.close();server.kill();writeFileSync(root+"/summary.json",JSON.stringify(summary,null,2));writeFileSync(root+"/results.json",JSON.stringify(records,null,2));console.log("DIRTY_ADDRESS_AUDIT "+JSON.stringify(summary));
+}

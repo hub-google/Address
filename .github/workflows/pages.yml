@@ -95,6 +95,17 @@ jobs:
           npm install --no-save playwright@1.51.1
           npx playwright install --with-deps chromium
           node tests/pages-smoke.mjs
+      - name: 110筆全台髒地址獨立來源初測與修正後實際Excel CSV驗收
+        run: |
+          python tests/create-dirty-cases.py
+          node tests/dirty-address-audit.mjs
+      - name: 保存完整110筆案例、實際輸出與截圖
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dirty-address-110-evidence
+          path: test-evidence/
+          retention-days: 14
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
