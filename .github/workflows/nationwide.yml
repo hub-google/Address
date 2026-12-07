@@ -20,6 +20,10 @@ concurrency:
 jobs:
   expand:
     name: 01 抓取・驗證・HF儲存
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     outputs:
@@ -84,6 +88,23 @@ jobs:
       - name: 上傳正式資料庫、來源報告及可取得原始檔至HF
         id: hf
         run: python hf_storage.py
+      - name: 成功儲存HF後保留GitHub排程活躍
+        if: github.event_name == 'schedule'
+        env:
+          HF_REVISION: ${{ steps.hf.outputs.revision }}
+        run: |
+          set -euo pipefail
+          test -n "$HF_REVISION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf 'HF revision: %s\nVerified at: %s\n' "$HF_REVISION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > .github/address-last-refresh.txt
+          git add .github/address-last-refresh.txt
+          git commit -m '地址每半月更新完成：維持GitHub排程活躍'
+          if git push origin HEAD:main; then
+            echo "SCHEDULE_KEEP_ALIVE_COMMITTED"
+          else
+            echo '::warning::main已有其他更新，本次不覆蓋; 既有提交本身可維持排程活躍'
+          fi
       - name: 保存全台匯入結果
         if: always()
         uses: actions/upload-artifact@v4

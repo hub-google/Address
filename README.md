@@ -16,3 +16,5 @@
 安裝 `pip install -r requirements.txt`。單筆 `python address.py "臺北市信義區市府路1號"`；本機啟動 `python server.py`；批次 `python batch.py input.csv output.jsonl`。本機HF還原需經授權的 `HF_TOKEN`，執行 `python hf_restore.py`。在GitHub Actions自動使用OIDC身份不需人工管理長效Token。
 
 `python -m unittest discover -s tests -v` 做單元測試；上線流程 `tests/pages-smoke.mjs`、`tests/live-real-samples.mjs` 與 `tests/dirty-address-audit.mjs` 在真實站驗證並保存截圖。抽樣取自網站實際門牌，另有110筆中華郵政獨立髒地址案例，兩者應分開理解，不能把已收錄抽樣通過率當全台成功率。完整需求見 `PRD.md`。
+
+公開 GitHub 儲存庫若60日完全沒有活動，排程可能自動停用。正式更新Run在HF備份成功後，會於同一Run提交一個僅含HF版本與UTC時間的小文字檔到main，維持排程活躍；不另建每日Cron，也不將SQLite或原始資料存GitHub。使用GITHUB_TOKEN建立的提交不會再觸發其他一般push Actions。
