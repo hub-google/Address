@@ -8,16 +8,10 @@ on:
         description: '全台重新檢查官方來源（取消勾選則只補缺及刷新備援）'
         type: boolean
         default: true
-  push:
-    paths:
-      - '.github/workflows/nationwide.yml'
-      - 'real_data.py'
-      - 'sources/catalog.json'
-      - 'sources/download-audit.json'
-      - 'source_selection.py'
-      - 'refresh_sources.py'
-      - 'snapshot.py'
-      - 'restore_snapshot.sh'
+      initialize_hf:
+        description: '僅HF第一次建庫使用：移轉現有資料或重新下載'
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -49,66 +43,69 @@ jobs:
     if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      hf_revision: ${{ steps.hf.outputs.revision }}
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - name: 還原現有門牌庫
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            data/address.sqlite
-            data/real-report.json
-          key: address-nationwide-${{ github.run_id }}
-          restore-keys: |
-            address-nationwide-
-            address-db-v3-taipei-
-      - name: 還原並核對上一版快取、快照或HF
+      - name: 確認HF正式儲存可用
+        id: hfcheck
+        env:
+          INITIALIZE_HF: ${{ inputs.initialize_hf }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          token=os.environ.get("HF_TOKEN")
+          if not token:raise SystemExit("HF_TOKEN 未設定，停止資料更新；不改用 GitHub Cache")
+          repo=os.environ.get("HF_DATASET_REPO") or "hub-google/Address"
+          api=HfApi(token=token)
+          api.create_repo(repo_id=repo,repo_type="dataset",private=True,exist_ok=True)
+          files=set(api.list_repo_files(repo_id=repo,repo_type="dataset"))
+          required={"Address/DB/address.sqlite","Address/report.json"}
+          if required<=files: mode="restore"
+          elif required&files:raise SystemExit("HF DB/報告缺一，不覆蓋不完整資料")
+          elif os.environ.get("INITIALIZE_HF")=="true":mode="initialize"
+          else:raise SystemExit("HF尚無正式資料，首次手動執行請選 initialize_hf")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("mode="+mode+"\n")
+          PY
+      - name: 從HF還原上一版正式資料
+        if: steps.hfcheck.outputs.mode == 'restore'
+        run: |
+          python hf_restore.py
+          python snapshot.py --published
+      - name: 首次移轉既有正式資料（僅一次）
+        if: steps.hfcheck.outputs.mode == 'initialize'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-        run: bash restore_snapshot.sh
+        run: |
+          mkdir -p data
+          for run_id in $(gh api "repos/$GH_REPO/actions/artifacts?name=address-db-snapshot&per_page=10" --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main") | .workflow_run.id' | sort -rn | uniq); do
+            rm -f data/address.sqlite data/real-report.json
+            if gh run download "$run_id" --repo "$GH_REPO" --name address-db-snapshot --dir data && python snapshot.py --published; then
+              echo "INITIAL_HF_MIGRATION_FROM=$run_id"
+              exit 0
+            fi
+          done
+          rm -f data/address.sqlite data/real-report.json
+          echo "無可用移轉快照，本次從官方及OA全量建庫；不可降低已發布覆蓋"
       - name: 擴充各縣市真實門牌
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python -m unittest discover -s tests -v
-          if [ '${{ github.event_name }}' = 'schedule' ] || [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
+          if [ '${{ steps.hfcheck.outputs.mode }}' = 'initialize' ] || [ '${{ github.event_name }}' = 'schedule' ] || [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
           python snapshot.py --published
-      - name: 保存可還原的正式SQLite與來源報告
-        uses: actions/upload-artifact@v4
-        with:
-          name: address-db-snapshot
-          path: |
-            data/address.sqlite
-            data/real-report.json
-          retention-days: 30
-          compression-level: 6
-          if-no-files-found: error
-      - name: 保存擴充資料庫快取
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            data/address.sqlite
-            data/real-report.json
-          key: address-nationwide-${{ github.run_id }}
-      - name: 嘗試HF備份
-        continue-on-error: true
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-        run: |
-          if [ -n "$HF_TOKEN" ]; then
-            python hf_storage.py
-          else
-            echo "::warning::HF_TOKEN 未設定，未執行HF備份"
-            echo "### HF 備份未完成：HF_TOKEN 未設定" >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - name: 上傳正式資料與本次原始檔至HF
+        id: hf
+        run: python hf_storage.py
       - name: 保存全台匯入結果
         if: always()
         uses: actions/upload-artifact@v4
@@ -121,5 +118,5 @@ jobs:
     needs: expand
     uses: ./.github/workflows/pages.yml
     with:
-      same_run_snapshot: true
+      hf_revision: ${{ needs.expand.outputs.hf_revision }}
     secrets: inherit

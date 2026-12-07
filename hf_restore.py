@@ -8,7 +8,7 @@ def main():
     if not token: raise SystemExit("HF_TOKEN missing; restore skipped")
     repo=os.environ.get("HF_DATASET_REPO") or "hub-google/Address"
     api=HfApi(token=token)
-    revision=api.repo_info(repo_id=repo,repo_type="dataset").sha
+    revision=os.environ.get("HF_REVISION") or api.repo_info(repo_id=repo,repo_type="dataset").sha
     if not revision: raise RuntimeError("HF revision unavailable")
     opts=dict(repo_id=repo,repo_type="dataset",revision=revision,token=token)
     report=Path(hf_hub_download(filename="Address/report.json",**opts))

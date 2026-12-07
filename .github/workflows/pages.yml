@@ -2,9 +2,9 @@ name: 02 網站發布與驗收（資料流程共用）
 on:
   workflow_call:
     inputs:
-      same_run_snapshot:
-        type: boolean
-        default: false
+      hf_revision:
+        type: string
+        default: ''
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,31 +33,12 @@ jobs:
           node tests/floor-parser.mjs
           node tests/address-alias.mjs
           python -m unittest discover -s tests -v
-      - name: 還原本次建庫快照
-        if: inputs.same_run_snapshot == true
-        uses: actions/download-artifact@v4
-        with:
-          name: address-db-snapshot
-          path: data
-      - name: 手動發布時還原最近的快取
-        if: inputs.same_run_snapshot != true
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            data/address.sqlite
-            data/real-report.json
-          key: address-nationwide-${{ github.run_id }}
-          restore-keys: |
-            address-nationwide-
-      - name: 手動發布時驗證快照及備援還原
-        if: inputs.same_run_snapshot != true
+      - name: 從HF還原本次已保存的正式版本
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-          REQUIRE_SNAPSHOT: 'true'
-        run: bash restore_snapshot.sh
+          HF_REVISION: ${{ inputs.hf_revision }}
+        run: python hf_restore.py
       - name: 核對SQLite及已發布資料覆蓋
         run: python snapshot.py --published
       - name: 保存真實門牌匯入報告

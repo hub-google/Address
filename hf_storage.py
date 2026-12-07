@@ -1,5 +1,6 @@
 """Publish verified government and explicitly attributed OA fallback datasets."""
 import hashlib, json, os
+from snapshot import validate
 from pathlib import Path
 from huggingface_hub import HfApi
 def main():
@@ -10,7 +11,7 @@ def main():
     api.create_repo(repo_id=repo,repo_type="dataset",private=True,exist_ok=True)
     root=Path("data"); report=root/"real-report.json"
     if not report.exists(): raise SystemExit("missing source audit")
-    data=json.loads(report.read_text(encoding="utf-8"))
+    data=validate(root)
     # Keep failed downloads out of publication; verify every referenced raw file.
     from huggingface_hub import CommitOperationAdd
     existing=set(api.list_repo_files(repo_id=repo,repo_type="dataset"))
@@ -23,6 +24,8 @@ def main():
         remote="Address/Raw/"+kind+"/"+row["city"]+"/"+digest[:16]+"-"+p.name
         if remote in existing:return
         if not p.is_file():
+            if any(s.get("city")==row["city"] and s.get("status") in ("imported","partial_imported") for s in data.get("selection",[])):
+                raise RuntimeError("newly accepted raw file missing: "+row["city"])
             missing.append({"city":row["city"],"path":remote});return
         with p.open("rb") as f:
             actual=hashlib.file_digest(f,"sha256").hexdigest()
@@ -39,17 +42,24 @@ def main():
     if len(ops)==1: raise SystemExit("no actual source files eligible for HF upload")
     result=api.create_commit(repo_id=repo,repo_type="dataset",operations=ops,commit_message="Address: verified doorplates and source attribution")
     print("HF_PUBLISHED "+str(result.commit_url))
-    files=api.list_repo_files(repo_id=repo,repo_type="dataset")
+    revision=result.oid
+    if not revision:raise RuntimeError("HF commit revision missing")
+    files=api.list_repo_files(repo_id=repo,repo_type="dataset",revision=revision)
     for op in ops:
         if op.path_in_repo not in files: raise RuntimeError("HF verification failed: "+op.path_in_repo)
     print("HF_VERIFIED_DB_AND_UPLOADED_FILES "+str(len(ops))+" files")
+    output=os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output,"a",encoding="utf-8") as f:f.write("revision="+revision+"\n")
     summary=os.environ.get("GITHUB_STEP_SUMMARY")
     if missing:
         message="HF raw backup incomplete: "+json.dumps(missing,ensure_ascii=False)
         print("::warning::"+message)
         if summary:
             with open(summary,"a",encoding="utf-8") as f:f.write("\n### HF DB 已備份；原始檔仍缺 "+str(len(missing))+" 個，需全量重抓補齊\n")
-        raise RuntimeError(message)
+        # Historic raw files may predate HF migration and an official source can be offline.
+        # DB and every newly accepted file are committed; explicitly report legacy gaps.
+        return
     if summary:
         with open(summary,"a",encoding="utf-8") as f:f.write("\n### HF DB、報告及原始檔備份已驗證\n")
     print("HF_COMPLETE_BACKUP_VERIFIED")
