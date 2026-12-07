@@ -1,0 +1,35 @@
+[
+  {
+    "city": "臺北市",
+    "page": "https://data.gov.tw/dataset/155472",
+    "url": "https://data.taipei/api/dataset/b7c8e724-1e98-45ee-a0bd-f3840623ed97/resource/ce76ca0c-7f94-4935-ab47-1d2a41ca2abb/download",
+    "status": "download_unverified",
+    "crs": null
+  },
+  {
+    "city": "新北市",
+    "page": "https://data.gov.tw/dataset/168887",
+    "url": "https://data.ntpc.gov.tw/api/datasets/d7b568ab-3819-40c8-a6e7-a6b199443101/csv/file",
+    "status": "download_unverified",
+    "crs": "EPSG:3826"
+  },
+  {
+    "city": "桃園市",
+    "page": "https://data.gov.tw/dataset/157689",
+    "url": "https://opendata.tycg.gov.tw/api/dataset/ec47dbd5-9ed8-4c8d-8ce1-ccb63b1b72e6/resource/0f6faa69-7a86-40d7-b6ca-1a446d9d29e1/download",
+    "status": "download_unverified",
+    "crs": "EPSG:3826"
+  },
+  {
+    "city": "嘉義市",
+    "page": "https://data.gov.tw/dataset/179401",
+    "status": "catalog_only",
+    "crs": null
+  },
+  {
+    "city": "臺中市",
+    "page": "https://data.gov.tw/dataset/169806",
+    "status": "catalog_only",
+    "crs": null
+  }
+]

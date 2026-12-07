@@ -1,0 +1,14 @@
+[
+  {
+    "path": "data/raw/verified.csv",
+    "source": "填入實際資料機關",
+    "source_url": "https://data.gov.tw/dataset/155472",
+    "version": "填入實際資料日期",
+    "crs": "EPSG:4326",
+    "fields": {
+      "address": "address",
+      "x": "longitude",
+      "y": "latitude"
+    }
+  }
+]
