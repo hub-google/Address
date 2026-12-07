@@ -1,11 +1,6 @@
 name: 全台22縣市門牌完整下載驗收
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'download_audit.py'
-      - 'sources/download-audit.json'
-      - '.github/workflows/download-audit.yml'
 permissions:
   contents: read
 jobs:

@@ -46,12 +46,12 @@ def csv_tables(p):
             raise ValueError("ZIP contains no CSV or XLSX")
     yield from decode_csv(data,p.name)
 def decode_csv(data,name):
-    for enc in ("utf-8-sig","cp950","utf-16"):
+    for enc in ("utf-8-sig","cp950","big5hkscs","utf-16","gb18030"):
         try:t=data.decode(enc);break
         except UnicodeError:continue
-    else:raise ValueError("unrecognized encoding")
+    else:raise ValueError("unrecognized encoding "+json.dumps({"name":name,"bytes":len(data),"first_24_hex":data[:24].hex()},ensure_ascii=False))
     t=t.lstrip("\ufeff")
-    if t.lstrip().startswith(("<","{","[")):raise ValueError("HTML/XML/JSON instead of full CSV")
+    if "\x00" in t[:2048] or t.lstrip().startswith(("<","{","[")):raise ValueError("HTML/XML/JSON instead of full CSV")
     r=csv.DictReader(io.StringIO(t),strict=True)
     if not r.fieldnames or len(r.fieldnames)<3:raise ValueError("not a data CSV")
     yield name,r.fieldnames,r
@@ -80,6 +80,10 @@ def validate(p,spec):
                 if transformer:
                     lon,lat=transformer.transform(a,b)
                     if not (117<=lon<=123 and 20<=lat<=27):continue
+                    # Conservative county bounds are a sanity check, not a claim of survey precision.
+                    bounds={"基隆市":(121.60,121.86,25.03,25.25),"新竹市":(120.83,121.09,24.68,24.89),"彰化縣":(119.80,120.75,23.70,24.25),"南投縣":(120.58,121.42,23.42,24.32),"雲林縣":(119.95,120.80,23.47,23.88),"金門縣":(118.10,118.60,24.35,24.62),"臺東縣":(120.60,122.00,21.85,23.55),"澎湖縣":(119.10,119.95,23.12,23.89)}
+                    box=bounds.get(spec["city"])
+                    if box and not(box[0]<=lon<=box[1] and box[2]<=lat<=box[3]):continue
                     if len(geo)<1000:geo.append((lon,lat))
                 valid+=1;districts[district or spec.get("district","full-address")]+=1
                 if len(points)<10000:points.add((a,b))

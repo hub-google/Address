@@ -173,7 +173,12 @@
       "attribution": "Yunlin County Government",
       "license": "https://data.gov.tw/license",
       "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/yun/regionwide.json"
-    }
+    },
+    "crs": "EPSG:3826",
+    "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
+    "crs_reference": "https://schema.gov.tw/lists/161",
+    "license": "政府資料開放授權條款第1版",
+    "license_reference": "https://data.gov.tw/dataset/166201"
   },
   {
     "city": "嘉義縣",
@@ -260,7 +265,7 @@
     "code": "W",
     "source": "金門縣民政處",
     "version": "metadata-date-unverified",
-    "crs": null,
+    "crs": "EPSG:3825",
     "backup": {
       "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-o7emf/kinmen_2026_06.zip",
       "crs": "EPSG:3825",
@@ -270,18 +275,20 @@
       "attribution": "Kinmen County Civil Affairs Office",
       "license": "https://data.gov.tw/license",
       "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/kin/regionwide.json"
-    }
+    },
+    "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
+    "crs_reference": "https://schema.gov.tw/lists/161"
   },
   {
     "city": "基隆市",
     "status": "source_link_verified_license_pending",
-    "license": "公開；再散布授權待確認",
+    "license": "政府資料開放授權條款第1版",
     "page": "https://www.klcg.gov.tw/tw/civil/2209-292163.html",
     "url": "https://www.klcg.gov.tw/wSite/public/Attachment/00810/f1792575159701.csv",
     "code": "C",
     "source": "基隆市政府民政處",
     "version": "2026-10",
-    "crs": null,
+    "crs": "EPSG:3826",
     "backup": {
       "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-p46b9/keelung_2026_06.zip",
       "crs": "EPSG:3826",
@@ -291,7 +298,10 @@
       "attribution": "Keelung City Government Civil Affairs Bureau",
       "license": "https://data.gov.tw/license",
       "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/kee/regionwide.json"
-    }
+    },
+    "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
+    "crs_reference": "https://schema.gov.tw/lists/161",
+    "license_reference": "https://www.klcg.gov.tw/tw/klcg1/3259-110276.html"
   },
   {
     "city": "新竹縣",
@@ -322,7 +332,7 @@
     "code": "N",
     "source": "彰化縣政府民政處",
     "version": "2025-06-25",
-    "crs": null,
+    "crs": "EPSG:3826",
     "license": "政府資料開放授權條款第1版",
     "backup": {
       "url": "https://data.openaddresses.io/cache/uploads/jeffdefacto/2026-06-04-h1b1t/Changua_2026_06.zip",
@@ -333,7 +343,9 @@
       "attribution": "Changhua County Government Civil Affairs Office",
       "license": "https://data.gov.tw/license",
       "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/cha/regionwide.json"
-    }
+    },
+    "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
+    "crs_reference": "https://schema.gov.tw/lists/161"
   },
   {
     "city": "南投縣",
@@ -343,15 +355,18 @@
     "code": "M",
     "source": "南投縣政府民政處",
     "version": "11510",
-    "crs": null,
-    "license": "政府資料開放授權條款第1版"
+    "crs": "EPSG:3826",
+    "license": "政府資料開放授權條款第1版",
+    "crs_basis": "戶政地址資料標準 X/Y；須通過縣市地理範圍、行政區及獨立門牌驗證，非單憑數值判定",
+    "crs_reference": "https://schema.gov.tw/lists/161"
   },
   {
     "city": "宜蘭縣",
     "status": "not_verified",
     "page": "https://lifemap.e-land.gov.tw/yilan_portal_apply/default.aspx",
     "candidate_service": "https://wa.e-land.gov.tw/arcgis/rest/services/Ilan/Address/MapServer/6",
-    "note": "Historical OpenAddresses source; verify availability and redistribution permission, not assumed open."
+    "note": "Historical OpenAddresses source; verify availability and redistribution permission, not assumed open.",
+    "restriction_reference": "https://planning.e-land.gov.tw/cp.aspx?n=9319"
   },
   {
     "city": "臺東縣",
@@ -370,7 +385,9 @@
       "attribution": "Taitung County Government",
       "license": "https://data.gov.tw/license",
       "configuration": "https://github.com/openaddresses/openaddresses/blob/master/sources/tw/ttt/regionwide.json"
-    }
+    },
+    "license": "政府資料開放授權條款第1版",
+    "license_reference": "https://data.gov.tw/dataset/165619"
   },
   {
     "city": "連江縣",
