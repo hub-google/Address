@@ -113,6 +113,29 @@ def build(db_path,report_path,site):
     total=sum(counts.values())
     if not total:raise ValueError("No licensed verified doorplates; refusing empty deployment")
     manifest=dict(alias_index=bool(admin),revision=revision,total=total,cities=counts,districts={c:sorted(ds) for c,ds in districts.items()},sources=sources,buckets=sorted(buckets),generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"],"missing_districts":s.get("missing_districts",[])} for s in report["sources"] if s["status"] in ("imported","partial_imported") and (s.get("rejected",0)>0 or s.get("missing_districts"))])
+    # Publication safety: the quality report must cover this exact DB generation.
+    quality_path=Path("data/quality-report.json")
+    if quality_path.is_file():
+        quality=json.loads(quality_path.read_text(encoding="utf-8"))
+        boundary=quality.get("sources",{}).get("district_boundaries",{})
+        if (quality.get("generated_at")==report.get("generated_at")
+                and quality.get("total_unique_doors")==total
+                and boundary.get("status")=="verified" and boundary.get("entries",0)>=368
+                and isinstance(quality.get("outside_district_points"),list)
+                and sum(x.get("unassessed_coordinate_rows",0) for x in quality.get("cities",{}).values())==0):
+            points=quality["outside_district_points"]
+            output=json.dumps({"generated_at":report["generated_at"],"points":points},
+                              ensure_ascii=False,separators=(",",":")).encode("utf-8")
+            (site/"data"/"quality-review.json").write_bytes(output)
+            manifest["quality_flags_sha256"]=hashlib.sha256(output).hexdigest()[:16]
+            manifest["coordinate_review_count"]=len(points)
+            manifest["quality_status"]="district_geometry_checked"
+            print("PAGES_QUALITY_FLAGS "+str(len(points)),flush=True)
+        else:
+            manifest["quality_status"]="unverified_or_stale"
+            print("::warning::區界品質報告缺完整套疊或與門牌資料庫版本不一致，暫不主張已核實",flush=True)
+    else:
+        manifest["quality_status"]="not_available"
     (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     if size>900*1024**2:raise ValueError("Pages size limit; requires finer external data storage")

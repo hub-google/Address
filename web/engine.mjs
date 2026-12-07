@@ -162,6 +162,15 @@ export function matchWithAliases(p,rowsFor,meta){
 export function queryBuckets(p,meta){
   return [...new Set([p,...multiParts(p,meta)].flatMap(q=>queryBodies(q,meta).map(bucket)))];
 }
+export function coordinateKey(latitude,longitude){
+  return Number(latitude).toFixed(7)+","+Number(longitude).toFixed(7);
+}
+export function reviewCoordinate(result,flaggedPoints){
+  if(!flaggedPoints||!Number.isFinite(result.latitude)||!Number.isFinite(result.longitude)||
+     !flaggedPoints.has(coordinateKey(result.latitude,result.longitude)))return result;
+  return {...result,latitude:null,longitude:null,status:"coordinate_review",
+    warning:(result.warning?result.warning+" ":"")+"來源座標超出政府開放的鄉鎮市區界線約250公尺緩衝區，位置需要人工複核。此為稽核警示，非認定門牌錯誤；核對前不自動提供座標。"};
+}
 export const HEADERS=["地址","正規化後地址","緯度","經度"];
 function oneColumn(rows){
   if(!rows.length||String(rows[0][0]??"").replace(/^\ufeff/,"").trim()!=="地址"||rows[0].length!==1||rows.slice(1).some(r=>r.length>1&&r.slice(1).some(x=>String(x??"").trim()!=="")))throw Error("請使用一欄「地址」，第一列為欄名");

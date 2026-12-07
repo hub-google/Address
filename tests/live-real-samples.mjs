@@ -3,14 +3,18 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { readFileSync, mkdirSync } from "node:fs";
-import { prepare,bucket } from "../web/engine.mjs";
+import { prepare,bucket,coordinateKey } from "../web/engine.mjs";
 const site=(process.env.SITE_URL||"https://hub-google.github.io/Address/").replace(/\/?$/,"/");
 async function json(path){const r=await fetch(new URL(path,site),{cache:"no-store"});assert.ok(r.ok,"HTTP "+r.status+" "+path);return r.json()}
 const manifest=await json("data/manifest.json");
+const quality=manifest.quality_flags_sha256?await json("data/quality-review.json?v="+manifest.quality_flags_sha256):{points:[]};
+if(manifest.quality_flags_sha256)assert.equal(quality.points.length,manifest.coordinate_review_count);
+const reviewPoints=new Set(quality.points.map(([lat,lon])=>coordinateKey(lat,lon)));
+const isFlagged=row=>reviewPoints.has(coordinateKey(row[3],row[2]));
 assert.ok(manifest.total>0);
 assert.ok(manifest.cities["臺北市"]>0,"Taipei not yet published");
 const cities=Object.entries(manifest.cities).filter(([,n])=>n>0).map(([c])=>c);
-const selected=new Map(cities.map(c=>[c,[]]));let inferredSample=null,multipleSample=null;
+const selected=new Map(cities.map(c=>[c,[]]));let inferredSample=null,multipleSample=null,reviewSample=null;
 // Reproducible pseudorandom shard ordering, seeded by actual published data revision.
 let seed=parseInt(manifest.revision.slice(0,8),16)>>>0;
 function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2**32}
@@ -21,14 +25,16 @@ for(const k of keys.slice(0,Math.min(128,keys.length))){
   const data=Buffer.from(await r.arrayBuffer());const rows=JSON.parse(data[0]===31&&data[1]===139?gunzipSync(data).toString("utf8"):data.toString("utf8"));
   const bodies=new Map();
   for(const row of rows){const p=prepare(row[1]);if(!p.city||!p.district||!p.valid||p.body!==row[0])continue;const k=p.city+"|"+row[0];if(!bodies.has(k))bodies.set(k,[]);bodies.get(k).push(row)}
-  for(const group of bodies.values()){const distinct=[...new Map(group.map(r=>[JSON.stringify(r.slice(1,4)),r])).values()];if(!inferredSample&&distinct.length===1)inferredSample=distinct[0];if(!multipleSample&&distinct.length>1)multipleSample=distinct;}
+  for(const group of bodies.values()){const distinct=[...new Map(group.map(r=>[JSON.stringify(r.slice(1,4)),r])).values()];if(!inferredSample&&distinct.length===1&&!isFlagged(distinct[0]))inferredSample=distinct[0];if(!multipleSample&&distinct.length>1&&distinct.every(r=>!isFlagged(r)))multipleSample=distinct;}
   const groups=new Map();
   for(const row of rows){
     const a=row[1];if(!groups.has(a))groups.set(a,[]);groups.get(a).push(row);
   }
   const candidates=[...groups.values()].filter(g=>new Set(g.map(r=>JSON.stringify(r.slice(2,4)))).size===1);
-  for(let i=candidates.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[candidates[i],candidates[j]]=[candidates[j],candidates[i]]}
-  for(const g of candidates){
+  if(!reviewSample&&reviewPoints.size)reviewSample=candidates.map(g=>g[0]).find(row=>isFlagged(row)&&prepare(row[1]).valid&&prepare(row[1]).base===row[1]&&prepare(row[1]).body===row[0])||null;
+  const safeCandidates=candidates.filter(g=>!isFlagged(g[0]));
+  for(let i=safeCandidates.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[safeCandidates[i],safeCandidates[j]]=[safeCandidates[j],safeCandidates[i]]}
+  for(const g of safeCandidates){
     const row=g[0],city=cities.find(c=>row[1].startsWith(c)),list=selected.get(city);
     if(!list||list.length>=12||list.some(v=>v[1]===row[1]))continue;
     const parsed=prepare(row[1]);if(!parsed.valid||parsed.base!==row[1]||parsed.body!==row[0]||bucket(parsed.body)!==k)continue;
@@ -94,6 +100,16 @@ try{
     assert.match(await page.locator("#map-fallback").getAttribute("href"),/^https:\/\/lifemap\.e-land\.gov\.tw\//);
     assert.match(await page.locator("#map-fallback").textContent(),/人工核對/);
     await page.screenshot({path:"test-screenshots/07-unavailable.png",fullPage:true});
+  }
+  if(reviewPoints.size){
+    assert.ok(reviewSample,"No real outside-boundary doorplate found in sample");
+    await page.locator("#address").fill(reviewSample[1]);await page.locator("#lookup").click();
+    await page.waitForFunction(()=>!document.getElementById("lookup").disabled);
+    assert.equal(await page.locator("#single-status").textContent(),"門牌座標待人工複核");
+    assert.equal(await page.locator("#latitude").textContent(),"—");
+    assert.equal(await page.locator("#longitude").textContent(),"—");
+    await page.screenshot({path:"test-screenshots/08-coordinate-review.png",fullPage:true});
+    console.log("LIVE_OUTSIDE_BOUNDARY_COORDINATE_WITHHELD "+JSON.stringify({address:reviewSample[1],latitude:reviewSample[3],longitude:reviewSample[2]}));
   }
   console.log("LIVE_REAL_SAMPLE_VERIFIED "+JSON.stringify({revision:manifest.revision,cities:Object.fromEntries([...selected].map(([c,r])=>[c,r.length])),single:expected.length,csv:expected.length,excel:expected.length,syntheticCoordinates:0}));
 }finally{await browser.close()}

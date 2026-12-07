@@ -55,6 +55,10 @@ jobs:
         env:
           HF_REVISION: ${{ inputs.hf_revision }}
         run: python hf_restore.py
+      - name: 從同一HF版本還原經行政區套疊驗證的座標警示
+        env:
+          HF_REVISION: ${{ inputs.hf_revision }}
+        run: python hf_quality_restore.py
       - name: 核對SQLite及已發布資料覆蓋
         run: python snapshot.py --published
       - name: 保存真實門牌匯入報告

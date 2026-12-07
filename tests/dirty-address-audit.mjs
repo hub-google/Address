@@ -1,5 +1,5 @@
 import {chromium} from "playwright";
-import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,existsSync} from "node:fs";
 import {gunzipSync} from "node:zlib";
 import {spawn} from "node:child_process";
 import assert from "node:assert/strict";
@@ -8,12 +8,15 @@ import * as current from "../web/engine.mjs";
 import * as X from "../_site/vendor/xlsx.mjs";
 const root="test-evidence";mkdirSync(root,{recursive:true});
 const cases=JSON.parse(readFileSync(root+"/cases.json","utf8"));
-const manifest=JSON.parse(readFileSync("_site/data/manifest.json","utf8"));manifest.admin=JSON.parse(readFileSync("_site/data/admin.json","utf8"));
+const manifest=JSON.parse(readFileSync("_site/data/manifest.json","utf8"));
+const flagsPath="_site/data/quality-review.json";
+const flaggedPoints=existsSync(flagsPath)?new Set(JSON.parse(readFileSync(flagsPath,"utf8")).points.map(([lat,lon])=>current.coordinateKey(lat,lon))):null;manifest.admin=JSON.parse(readFileSync("_site/data/admin.json","utf8"));
 const shards=new Map();
 function rows(key){if(!manifest.buckets.includes(key))return [];if(!shards.has(key))shards.set(key,JSON.parse(gunzipSync(readFileSync("_site/data/"+manifest.revision+"/"+key+".json.gz")).toString("utf8")));return shards.get(key)}
 function km(lat,lon,x,y){const r=Math.PI/180,a=Math.sin((x-lat)*r/2)**2+Math.cos(lat*r)*Math.cos(x*r)*Math.sin((y-lon)*r/2)**2;return 6371000*2*Math.asin(Math.min(1,Math.sqrt(a)))}
 function evaluate(engine,c){
- const p=engine.prepare(c.raw,manifest),r=engine.matchWithAliases?engine.matchWithAliases(p,rows,manifest):engine.match(p,rows(engine.bucket(p.body)).filter(r=>r.length===5),manifest);
+ const p=engine.prepare(c.raw,manifest);let r=engine.matchWithAliases?engine.matchWithAliases(p,rows,manifest):engine.match(p,rows(engine.bucket(p.body)).filter(r=>r.length===5),manifest);
+ if(engine===current)r=current.reviewCoordinate(r,flaggedPoints);
  const dist=Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)?km(c.reference_lat,c.reference_lon,r.latitude,r.longitude):null;
  const actualAddress=r.status==="ambiguous"?p.normalized:r.address;
  const correct=actualAddress===c.expected;

@@ -50,3 +50,14 @@ assert.equal(candidate.latitude,null);
 assert.equal(candidate.longitude,null);
 assert.equal(candidate.candidates.length,2,"conflicting official points need review");
 console.log("AMBIGUOUS_COORDINATES_WITHHELD_VERIFIED");
+
+import {reviewCoordinate,coordinateKey} from "../web/engine.mjs";
+const flagged=new Set([coordinateKey(24.99999991,121.12345678)]);
+const location={address:"測試門牌",latitude:24.99999991,longitude:121.12345678,status:"matched"};
+const unsafe=reviewCoordinate(location,flagged);
+assert.equal(unsafe.status,"coordinate_review");
+assert.equal(unsafe.latitude,null);
+assert.equal(unsafe.longitude,null);
+assert.match(unsafe.warning,/250公尺/);
+assert.equal(reviewCoordinate({...location,latitude:25.12345678},flagged).status,"matched");
+console.log("OUTSIDE_BOUNDARY_COORDINATE_SAFETY_VERIFIED");
