@@ -1,4 +1,4 @@
-name: 一次性全庫座標品質驗證與HF回存（舊行政區鍵修正）
+name: 一次性全庫座標品質驗證與HF回存（全量異常點）
 on:
   push:
     branches: [main]
@@ -42,6 +42,8 @@ jobs:
           print('DISTRICT_COORDINATES_AUDITED',sum(c['stored_coordinate_rows'] for c in d['cities'].values()))
           print('OUTSIDE_DISTRICT_REVIEW',sum(c['outside_district_review'] for c in d['cities'].values()))
           print('UNASSESSED_COORDINATES',sum(c['unassessed_coordinate_rows'] for c in d['cities'].values()))
+          assert sum(c['unassessed_coordinate_rows'] for c in d['cities'].values())==0, "Cannot publish unassessed quality flags"
+          assert len(d["outside_district_points"])>1000, "Expected recorded review points"
           PY
       - name: 已驗證品質報告保存至HF後再讀回比對SHA256
         run: |

@@ -153,6 +153,7 @@ def main():
         sql="""SELECT city,district,COUNT(*) FROM (SELECT city,district,normalized FROM address WHERE precision='doorplate' GROUP BY city,district,normalized HAVING MIN(latitude)!=MAX(latitude) OR MIN(longitude)!=MAX(longitude)) GROUP BY city,district"""
         for c,d,n in db.execute(sql):cities[c]["conflicting_addresses"]+=n
         samples=[]
+        outside_points=set()
         boundary_keys=set(buffered)
         cursor=db.execute("SELECT city,district,normalized,latitude,longitude FROM address WHERE precision='doorplate' ORDER BY city,district")
         while True:
@@ -180,12 +181,15 @@ def main():
                     bad=np.flatnonzero(~inside);n=len(bad)
                     record["outside_district_review"]+=n
                     record["districts"][d]["outside_district_review"]+=n
+                    for i in bad:
+                        row=rs[int(i)]
+                        outside_points.add((row[3],row[4]))
                     if n and len(samples)<500:
                         for i in bad[:min(n,500-len(samples))]:
                             row=rs[int(i)]
                             samples.append({"city":c,"district":safe[1],"source_district":d,
                                             "address":row[2],"latitude":row[3],"longitude":row[4]})
-    doc={"generated_at":report["generated_at"],"total_unique_doors":report["total_distinct"],"sources":external,"warnings":warnings,"definition":"官方114年度點位原始筆數含不同口徑，不能直接當唯一門牌覆蓋率分母；超出行政區加約250公尺緩衝為待複核點，不移動或猜測座標。","cities":cities,"outside_district_samples":samples}
+    doc={"generated_at":report["generated_at"],"total_unique_doors":report["total_distinct"],"sources":external,"warnings":warnings,"definition":"官方114年度點位原始筆數含不同口徑，不能直接當唯一門牌覆蓋率分母；超出行政區加約250公尺緩衝為待複核點，不移動或猜測座標。","cities":cities,"outside_district_samples":samples,"outside_district_points":sorted([list(p) for p in outside_points])}
     p=root/"quality-report.json";p.write_text(json.dumps(doc,ensure_ascii=False,indent=2),encoding="utf-8")
     compact={c:{k:v for k,v in d.items() if k!="districts"} for c,d in cities.items()}
     print("ADDRESS_QUALITY_AUDIT "+json.dumps({"sources":external,"warnings":warnings,"cities":compact},ensure_ascii=False),flush=True)
