@@ -1,21 +1,47 @@
-name: 政府門牌資料下載
+name: 真實門牌下載、建庫與HF上傳
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'real_data.py'
+      - '.github/workflows/download.yml'
 permissions:
   contents: read
+concurrency:
+  group: address-real-data
+  cancel-in-progress: false
 jobs:
   download:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python download.py
-      - uses: actions/upload-artifact@v4
+      - name: 安裝依賴
+        run: pip install requests pyproj huggingface_hub
+      - name: 真實政府資料下載與驗收
+        id: real
+        continue-on-error: true
+        run: python real_data.py
+      - name: 上傳HF
+        id: hf
         if: always()
+        continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+        run: python hf_storage.py
+      - name: 保存驗收報告
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: source-audit
-          path: data/raw/report.json
-          retention-days: 3
+          name: real-data-report
+          path: data/real-report.json
+          retention-days: 7
+      - name: 確認真實資料及HF均成功
+        if: always()
+        run: |
+          test "${{ steps.real.outcome }}" = success
+          test "${{ steps.hf.outcome }}" = success

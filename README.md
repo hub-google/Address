@@ -1,15 +1,9 @@
 # Address
-台灣地址正規化與經緯度查詢。需求：[PRD.md](PRD.md)。
-目前為初版核心，**尚未建立正式全台門牌資料庫，不能視為已上線**。
-
-## 使用
-1. Python 3.11+；若匯入投影座標，執行 `pip install -r requirements.txt`。
-2. `python download.py` 嘗試取得清冊中的原始資料並輸出下載報告。下載成功不等於驗證成功。
-3. 複製 sources/import.example.json，填入已核對的 CSV 欄名、CRS、來源和版本。完整地址 CSV 須提供 address、longitude、latitude（可映射原欄位）。分欄資料可配置 city、district 或 district_code + district_codes 對照表，以及 street、area、village、neighbor、lane、alley、number、x、y；應依各機關語意調整，不可猜 CRS。
-4. `python build_db.py sources/import.local.json` 建庫；若有拒絕資料會停止發布，舊庫保留。輸出各縣市筆數。
-5. `python address.py "北市信義區市府路1號"` 查詢 JSON。
-6. `python server.py` 後開啟 http://127.0.0.1:8000 進行單筆查詢。
-7. `python -m unittest discover -s tests -v` 執行單元測試。
-
-## 狀態
-已實作基礎格式清洗、完整門牌索引、來源衝突辨識、缺漏地址候選（覆蓋不足時不自動選取）、CSV 建庫、CLI、本機網頁及測試。測試使用合成座標，不得當正式資料。尚待完成22縣市來源實際下載與適配、舊地址及錯字候選、批次介面、真實資料驗收、部署。無排程；資料查詢不對外傳送。政府資料以原始機關及資料集署名，實際授權須核對。資料來源清冊只列已確認頁面/連結，並非下載完成。
+全台地址正規化及定位，見 [PRD](PRD.md)。正式資料只接受可追溯政府門牌資料。政府座標也可能有誤差；測站資料僅用於實際資料單元測試，不進正式庫。
+## 真實資料
+`pip install -r requirements.txt`
+`python real_data.py` 下載已核對官方入口、轉換與驗收；未驗證來源/CRS 不入庫。全台22縣市來源清冊中未確認項目仍待補。報告 data/real-report.json 列實際筆數、錯誤、各縣市覆蓋、實際查詢結果。成功後 `HF_TOKEN=... python hf_storage.py` 上傳專用 HF dataset hub-google/Address（可用 HF_DATASET_REPO 指定既有 dataset），路徑 Address/Raw、Address/DB、Address/report.json。GitHub Actions 需有具該 dataset 寫入權限的 HF_TOKEN secret；不得把 token 寫進 Git。無定期排程。
+## 查詢
+`python address.py "北市信義區市府路1號"`，或 `python server.py` 開啟 http://127.0.0.1:8000。批次 `python batch.py input.csv output.jsonl`（address欄）。本機資料庫預設 data/address.sqlite。
+## 驗收
+`python -m unittest discover -s tests -v` 使用真實中央氣象署公開測站座標及郵政營業據點驗證查詢行為；precision=facility，與門牌點不同。實際門牌資料必須通過 real_data.py 匯入驗收；未完成全台覆蓋不可宣稱完成。仍需各縣市實際來源與格式確認、模糊及舊地址、正式部署。

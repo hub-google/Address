@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS address (
  normalized TEXT NOT NULL, city TEXT NOT NULL, district TEXT NOT NULL,
  body TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,
  source TEXT NOT NULL, source_url TEXT NOT NULL, version TEXT NOT NULL,
+ precision TEXT NOT NULL DEFAULT 'doorplate',
  UNIQUE(normalized, latitude, longitude, source, version)
 );
 CREATE INDEX IF NOT EXISTS idx_normalized ON address(normalized);
@@ -76,7 +77,7 @@ CREATE INDEX IF NOT EXISTS idx_city_body ON address(city, body);
 """
 def init(conn): conn.executescript(SCHEMA)
 
-def insert(conn, address, latitude, longitude, source, source_url, version):
+def insert(conn, address, latitude, longitude, source, source_url, version, precision="doorplate"):
     s=clean(address)
     city,district,body=split(s)
     lat,lon=float(latitude),float(longitude)
@@ -86,8 +87,8 @@ def insert(conn, address, latitude, longitude, source, source_url, version):
         raise ValueError("outside Taiwan bounding box")
     if not source or not source_url.startswith("https://") or not version:
         raise ValueError("source metadata required")
-    conn.execute("INSERT OR IGNORE INTO address VALUES (?,?,?,?,?,?,?,?,?)",
-                 (s,city,district,body,lat,lon,source,source_url,version))
+    conn.execute("INSERT OR IGNORE INTO address VALUES (?,?,?,?,?,?,?,?,?,?)",
+                 (s,city,district,body,lat,lon,source,source_url,version,precision))
 
 def lookup(conn, raw):
     s=clean(raw)
@@ -100,7 +101,7 @@ def lookup(conn, raw):
     if conn is None or not conn.execute("SELECT 1 FROM address LIMIT 1").fetchone():
         return dict(out,status="data_unavailable")
     conn.row_factory=sqlite3.Row
-    cols="normalized,latitude,longitude,source,source_url,version"
+    cols="normalized,latitude,longitude,source,source_url,version,precision"
     rows=conn.execute(f"SELECT {cols} FROM address WHERE normalized=? LIMIT 51",(base,)).fetchall()
     method="exact" if raw==s else "normalized_exact"
     if not rows:
@@ -123,7 +124,7 @@ def lookup(conn, raw):
     r=rows[0]
     return dict(out,normalized_address=r["normalized"]+floor,latitude=r["latitude"],
                 longitude=r["longitude"],status="matched",match_method=method,
-                precision="doorplate",source=r["source"],source_url=r["source_url"],
+                precision=r["precision"],source=r["source"],source_url=r["source_url"],
                 version=r["version"])
 
 def connect(path):
