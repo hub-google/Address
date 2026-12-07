@@ -105,6 +105,30 @@ def insert(conn, address, latitude, longitude, source, source_url, version, prec
     conn.execute("INSERT OR IGNORE INTO address VALUES (?,?,?,?,?,?,?,?,?,?)",
                  (s,city,district,body,lat,lon,source,source_url,version,precision))
 
+def reviewed_coordinates(conn, latitude, longitude):
+    """Conservative safety check using a verified quality report for this exact SQLite."""
+    from functools import lru_cache
+    dbpath=conn.execute("PRAGMA database_list").fetchone()[2]
+    if not dbpath:return False
+    folder=Path(dbpath).parent
+    quality=folder/"quality-report.json";report=folder/"real-report.json"
+    if not quality.is_file() or not report.is_file():return False
+    @lru_cache(maxsize=4)
+    def load(qpath,qs,rpath,rs):
+        try:
+            q=json.loads(Path(qpath).read_text(encoding="utf-8"))
+            r=json.loads(Path(rpath).read_text(encoding="utf-8"))
+            boundary=q.get("sources",{}).get("district_boundaries",{})
+            if (q.get("generated_at")!=r.get("generated_at")
+                or q.get("total_unique_doors")!=r.get("total_distinct")
+                or boundary.get("status")!="verified" or boundary.get("entries",0)<368
+                or sum(v.get("unassessed_coordinate_rows",0) for v in q.get("cities",{}).values())!=0):
+                return frozenset()
+            return frozenset((round(float(lat),7),round(float(lon),7)) for lat,lon in q.get("outside_district_points",[]))
+        except (OSError,ValueError,TypeError,KeyError):
+            return frozenset()
+    return (round(float(latitude),7),round(float(longitude),7)) in load(str(quality),quality.stat().st_mtime_ns,str(report),report.stat().st_mtime_ns)
+
 def lookup(conn, raw):
     s=clean(raw)
     base,floor=door_and_floor(s)
@@ -138,6 +162,10 @@ def lookup(conn, raw):
         return dict(out,status="ambiguous",match_method="conflicting_source",
                     candidates=[dict(r) for r in rows[:20]])
     r=rows[0]
+    if reviewed_coordinates(conn,r["latitude"],r["longitude"]):
+        return dict(out,normalized_address=r["normalized"]+floor,status="coordinate_review",
+                    match_method=method,precision=r["precision"],source=r["source"],
+                    source_url=r["source_url"],version=r["version"])
     return dict(out,normalized_address=r["normalized"]+floor,latitude=r["latitude"],
                 longitude=r["longitude"],status="matched",match_method=method,
                 precision=r["precision"],source=r["source"],source_url=r["source_url"],
