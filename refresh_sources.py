@@ -42,6 +42,10 @@ def city_row(row,spec,m,transform):
         if street and area and area not in street:locality+=area
         house=get(row,"號","號樓","number","HouseNumber","號(號)")
         if not house:raise ValueError("missing house number")
+        # Source house numbers may have trailing blanks, a terminal suffix or an explicit floor.
+        house=text(house)
+        house=re.sub(r"\s+","",house)
+        house=re.sub(r"^(\d+號(?:之\d+)?)(\d+)樓(\d+)$",r"\1\2樓之\3",house)
         addr=city+district+locality+suffix(get(row,"lane","巷","巷(巷)"),"巷")+suffix(get(row,"alley","弄","弄(弄)"),"弄")+suffix(house,"號")
     addr=parse_doorplate(addr)
     if split(addr)[:2]!=(city,district):raise ValueError("district parse mismatch")
@@ -62,7 +66,7 @@ def import_files(spec,files,folder,prior_count):
     from collections import Counter
     path=folder/"county.sqlite";path.unlink(missing_ok=True)
     db=sqlite3.connect(path);init(db)
-    n=ok=0;errors=Counter();districts=set();per_file=[]
+    n=ok=0;errors=Counter();districts=set();per_file=[];rejected_patterns=Counter()
     try:
         if not spec.get("crs"):raise ValueError("coordinate CRS not established")
         if spec.get("source_kind")=="openaddresses":
@@ -86,18 +90,29 @@ def import_files(spec,files,folder,prior_count):
                         addr,lat,lon=city_row(row,spec,m,t)
                         insert(db,addr,lat,lon,spec["source"],spec["page"],version)
                         ok+=1;file_ok+=1;d=split(addr)[1];districts.add(d);file_d.add(d)
-                    except (ValueError,TypeError,KeyError,OverflowError) as e:errors[str(e)[:120]]+=1
-            if file_n<100 or file_ok/max(file_n,1)<.90:raise ValueError("file failed parse threshold: "+json.dumps({"file":file["file"],"rows":file_n,"valid":file_ok,"errors":errors.most_common(5)},ensure_ascii=False))
+                    except (ValueError,TypeError,KeyError,OverflowError) as e:
+                        errors[str(e)[:120]]+=1
+                        if str(e) in ("not a complete doorplate","district parse mismatch"):
+                            house=get(row,"號","號樓","number","HouseNumber","號(號)")
+                            pattern=re.sub(r"[0-9０-９]","D",house)
+                            rejected_patterns[(str(e),pattern[:70])]+=1
+            if file_n<100 or file_ok/max(file_n,1)<.90:
+                print("IMPORT_REJECT_PATTERNS "+json.dumps({"city":spec["city"],"headers":headers,"patterns":[[list(k),v] for k,v in rejected_patterns.most_common(30)]},ensure_ascii=False),flush=True)
+                raise ValueError("file failed parse threshold: "+json.dumps({"file":file["file"],"rows":file_n,"valid":file_ok,"errors":errors.most_common(5)},ensure_ascii=False))
             if file.get("district") in known and file_d!={file["district"]}:raise ValueError("district file contains wrong district")
             per_file.append({"file":file["file"],"rows":file_n,"valid":file_ok,"districts":sorted(file_d)})
         distinct=db.execute("SELECT COUNT(DISTINCT normalized) FROM address").fetchone()[0]
         points=db.execute("SELECT COUNT(*) FROM (SELECT DISTINCT latitude,longitude FROM address LIMIT 100)").fetchone()[0]
-        if ok<1000 or ok/max(n,1)<.95 or points<100:raise ValueError("county failed quality gate: "+json.dumps({"rows":n,"accepted":ok,"distinct":distinct,"errors":errors.most_common(8)},ensure_ascii=False))
+        if ok<1000 or ok/max(n,1)<.95 or points<100:
+            print("IMPORT_REJECT_PATTERNS "+json.dumps({"city":spec["city"],"patterns":[[list(k),v] for k,v in rejected_patterns.most_common(30)]},ensure_ascii=False),flush=True)
+            raise ValueError("county failed quality gate: "+json.dumps({"rows":n,"accepted":ok,"distinct":distinct,"errors":errors.most_common(8)},ensure_ascii=False))
         # No silent partial county substitution. Known zero-record district still requires explicit review.
-        if districts!=known:raise ValueError("county district coverage incomplete: "+json.dumps({"missing":sorted(known-districts),"extra":sorted(districts-known)},ensure_ascii=False))
+        missing=known-districts
+        if districts-known or (missing and (len(districts)/len(known)<0.80 or prior_count)):
+            raise ValueError("county district coverage incomplete: "+json.dumps({"missing":sorted(missing),"extra":sorted(districts-known)},ensure_ascii=False))
         if prior_count and distinct<prior_count*.90:raise ValueError("new dataset would lose >10% of previous unique doorplates")
         db.commit()
-        return {"city":spec["city"],"source":spec,"status":"imported","accepted":ok,"rejected":n-ok,"distinct":distinct,"parse_rate":ok/n,"files":files,"file_validation":per_file,"errors":dict(errors.most_common(20)),"districts":sorted(districts),"county_db":str(path)}
+        return {"city":spec["city"],"source":spec,"status":"partial_imported" if missing else "imported","missing_districts":sorted(missing),"accepted":ok,"rejected":n-ok,"distinct":distinct,"parse_rate":ok/n,"files":files,"file_validation":per_file,"errors":dict(errors.most_common(20)),"districts":sorted(districts),"county_db":str(path)}
     finally:db.close()
 def choose(spec,old,prior_count,metadata,full=False):
     city=spec["city"];folder=ROOT/"raw"/city;folder.mkdir(parents=True,exist_ok=True)
@@ -146,7 +161,7 @@ def main():
         jobs=[pool.submit(choose,s,old.get(s["city"]),counts.get(s["city"],0),metadata,a.refresh_all) for s in todo]
         for s,job in zip(todo,jobs):
             r=job.result();city=s["city"];results.append(r)
-            if r["status"]=="imported":
+            if r["status"] in GOOD:
                 path=r.pop("county_db")
                 db.execute("ATTACH DATABASE ? AS county",(path,))
                 try:

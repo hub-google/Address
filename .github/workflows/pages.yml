@@ -53,6 +53,11 @@ jobs:
             address-publish-v4-
             address-db-v3-taipei-
             address-db-v2-
+      - name: 確認上游建庫確有新資料
+        if: github.event_name == 'workflow_run' && steps.dbcache.outputs.cache-hit != 'true'
+        run: |
+          echo '上游沒有新建庫快取；不發布舊資料'
+          exit 1
       - name: 從HF還原真實資料，若未有資料則下載
         if: steps.dbcache.outputs.cache-hit != 'true'
         env:

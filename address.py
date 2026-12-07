@@ -63,6 +63,7 @@ def clean(s):
             return m[0]
     s=re.sub(r"(號(?:之\d+)?)地下(?:室)?(?:("+NUM+r")[層樓])?(?:之("+NUM+r"))?$",basement,s)
     s=re.sub(r"(\d+)[-之](\d+)號",r"\1之\2號",s)
+    s=re.sub(r"(號之)("+NUM+r")(?=$|樓|地下)",lambda m:m[1]+number(m[2]) if m[2] else m[0],s)
     return s
 
 def split(s):
@@ -70,7 +71,7 @@ def split(s):
     city=next((c for c in CITIES if s.startswith(c)),"")
     rest=s[len(city):]
     # district inference without a city is not safe; index uses known district.
-    m=re.match(r"^([\u4e00-\u9fff]{1,6}?[區鎮鄉市])(.+)$",rest) if city else None
+    m=re.match(r"^([\u4e00-\u9fff]{1,6}?"+("區" if city.endswith("市") else "[鎮鄉市]")+r")(.+)$",rest) if city else None
     return city,m[1] if m else "",m[2] if m else rest
 
 def door_and_floor(s):

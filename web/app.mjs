@@ -23,7 +23,7 @@ function renderSingle(){
   }
   const map=$("map"),panel=$("map-panel"),frame=$("mini-map");
   const validPoint=Number.isFinite(single.latitude)&&Number.isFinite(single.longitude);
-  map.hidden=panel.hidden=!validPoint;
+  map.hidden=panel.hidden=!validPoint; const fallback=$("map-fallback");if(fallback){fallback.hidden=validPoint;fallback.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(single.address||$("address").value)}
   if(validPoint){
     const point=single.latitude+","+single.longitude;
     map.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(point);
