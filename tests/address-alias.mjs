@@ -11,3 +11,19 @@ p=prepare("臺東縣測試鄉測試路1、3號",meta);assert.equal(matchWithAlia
 const conflict=[["測試路1號","臺東縣測試鄉乙村測試路1號",121,22,0,"乙村測試路1號"]];
 p=prepare("臺東縣測試鄉甲村測試路1號",meta);assert.equal(matchWithAliases(p,k=>conflict.filter(r=>bucket(r[0])===k),meta).latitude,null);
 console.log("ALIAS_RULES_VERIFIED");
+
+const mixedMeta={alias_index:true,total:4,cities:{"臺中市":4},sources:[{name:"test"}],admin:{districts:{"臺中市":["甲區","乙區"]},villages:{"甲里":["臺中市甲區"],"乙里":["臺中市乙區"]},roads:{"中正路":["臺中市甲區","臺中市乙區"]},road_spellings:{}}};
+const mixedRows=[
+ ["中正路1號","臺中市甲區中正路1號",120.5,24.1,0],
+ ["中正路1號","臺中市乙區乙里中正路1號",120.5,24.1,0,"乙里中正路1號"],
+ ["中正路2號","臺中市乙區乙里中正路2號",120.6,24.2,0,"乙里中正路2號"],
+ ["中正路3號","臺中市甲區中正路3號",120.7,24.3,0]
+];
+const mg=k=>mixedRows.filter(r=>bucket(r[0])===k);
+p=prepare("臺中市中正路1號",mixedMeta);r=matchWithAliases(p,mg,mixedMeta);
+assert.equal(r.status,"ambiguous");assert.equal(r.latitude,null);assert.equal(r.candidates.length,2);
+p=prepare("臺中市中正路2號",mixedMeta);r=matchWithAliases(p,mg,mixedMeta);
+assert.equal(r.status,"inferred");assert.equal(r.address,"臺中市乙區乙里中正路2號");
+p=prepare("臺中市甲區中正路1號",mixedMeta);r=matchWithAliases(p,mg,mixedMeta);
+assert.equal(r.status,"matched");assert.equal(r.latitude,24.1);
+console.log("INCOMPLETE_ALIAS_CONFLICT_RULES_VERIFIED");

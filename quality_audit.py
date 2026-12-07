@@ -1,0 +1,113 @@
+"""Independent, reproducible address coverage and coordinate quality audit.
+
+Never alter a coordinate based on a reference count or an administrative boundary.
+The report distinguishes raw source rows, unique normalized doors and point conflicts.
+"""
+import csv,gzip,hashlib,io,itertools,json,sqlite3,zipfile
+from pathlib import Path
+from collections import defaultdict
+import numpy as np
+import requests,shapefile,shapely
+from shapely.geometry import shape
+from shapely.ops import unary_union
+from pyproj import CRS
+from address import CITIES
+
+COUNT_SOURCE="https://data.gov.tw/dataset/177733"
+COUNT_URL="https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/3590D7B3-4CF3-4540-A0E6-05C126C3478C/resource/DA535AAA-10FE-43D5-B3F7-224398B2DC2D/download"
+BOUND_SOURCE="https://data.gov.tw/dataset/7441"
+BOUND_URL="https://www.tgos.tw/tgos/VirtualDir/Product/3fe61d4a-ca23-4f45-8aca-4a536f40f290/%E9%84%89%28%E9%8E%AE%E3%80%81%E5%B8%82%E3%80%81%E5%8D%80%29%E7%95%8C%E7%B7%9A1140318.zip"
+def text(s):return str(s or "").strip().replace("台","臺")
+def download(url):
+    r=requests.get(url,timeout=(20,120));r.raise_for_status();return r.content
+def counts(raw):
+    for enc in ("utf-8-sig","cp950"):
+        try:body=raw.decode(enc);break
+        except UnicodeError:pass
+    else:raise ValueError("official count CSV encoding")
+    out={}
+    for row in csv.DictReader(io.StringIO(body)):
+        row={text(k):v for k,v in row.items()}
+        c=text(row.get("縣市"))
+        if c not in CITIES:continue
+        n=int(str(row["資料筆數"]).replace(",","").strip())
+        if n<=0 or c in out:raise ValueError("duplicate or invalid official city count")
+        out[c]={"raw_points":n,"year":row.get("年度"),"update_frequency":row.get("資料更新頻率")}
+    if len(out)!=22:raise ValueError("official count report must contain all 22 counties")
+    return out
+def boundaries(raw):
+    out=defaultdict(list)
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        names=z.namelist()
+        shp=next((n for n in names if n.lower().endswith(".shp")),None)
+        if not shp:raise ValueError("official boundary shp missing")
+        base=shp[:-4];by={n.lower():n for n in names}
+        def member(ext):return z.read(by[(base+ext).lower()])
+        crs=CRS.from_wkt(member(".prj").decode("utf-8-sig"))
+        if not crs.is_geographic:raise ValueError("unexpected district CRS")
+        last=None
+        for encoding in ("utf-8","cp950"):
+            try:
+                rd=shapefile.Reader(shp=io.BytesIO(member(".shp")),shx=io.BytesIO(member(".shx")),dbf=io.BytesIO(member(".dbf")),encoding=encoding)
+                entries=list(rd.iterShapeRecords());break
+            except UnicodeDecodeError as err:last=err
+        else:raise ValueError("boundary encoding") from last
+        for x in entries:
+            d=x.record.as_dict()
+            city,district=text(d.get("COUNTYNAME")),text(d.get("TOWNNAME"))
+            if city in CITIES and district:
+                geo=shapely.make_valid(shape(x.shape.__geo_interface__))
+                if not geo.is_empty:out[(city,district)].append(geo)
+    if len(out)<368 or len({c for c,d in out})!=22:raise ValueError("incomplete nationwide boundary data")
+    return {k:unary_union(v) for k,v in out.items()}
+def main():
+    root=Path("data")
+    report=json.loads((root/"real-report.json").read_text(encoding="utf-8"))
+    official={};geo={};warnings=[]
+    external={}
+    for label,url,fn,source in (("official_counts",COUNT_URL,counts,COUNT_SOURCE),("district_boundaries",BOUND_URL,boundaries,BOUND_SOURCE)):
+        try:
+            raw=download(url);result=fn(raw)
+            external[label]={"source":source,"sha256":hashlib.sha256(raw).hexdigest(),"status":"verified","entries":len(result)}
+            if label=="official_counts":official=result
+            else:geo=result
+        except Exception as err:
+            warnings.append(label+": "+str(err)[:220])
+            external[label]={"source":source,"status":"unavailable","error":str(err)[:220]}
+    # The 0.0025 degree buffer is only a conservative review flag (~250m), not a survey tolerance.
+    buffered={k:v.buffer(.0025) for k,v in geo.items()}
+    sources={s["city"]:s for s in report["sources"]}
+    cities={}
+    with sqlite3.connect((root/"address.sqlite").resolve().as_uri()+"?mode=ro",uri=True) as db:
+        for c in CITIES:
+            s=sources.get(c,{})
+            cities[c]={"unique_doors":report["cities"].get(c,0),"source_accepted_rows":s.get("accepted",0),"source_rejected_rows":s.get("rejected",0),"source_kind":s.get("source",{}).get("source_kind","government") if report["cities"].get(c,0) else None,"official_114_raw_points":official.get(c,{}).get("raw_points"),"stored_coordinate_rows":0,"conflicting_addresses":0,"outside_district_review":0,"unassessed_coordinate_rows":0,"districts":{}}
+        sql="""SELECT city,district,COUNT(*),COUNT(DISTINCT normalized) FROM address WHERE precision='doorplate' GROUP BY city,district"""
+        for c,d,n,u in db.execute(sql):
+            cities[c]["stored_coordinate_rows"]+=n
+            cities[c]["districts"][d]={"coordinate_rows":n,"unique_doors":u,"outside_district_review":0}
+        sql="""SELECT city,district,COUNT(*) FROM (SELECT city,district,normalized FROM address WHERE precision='doorplate' GROUP BY city,district,normalized HAVING MIN(latitude)!=MAX(latitude) OR MIN(longitude)!=MAX(longitude)) GROUP BY city,district"""
+        for c,d,n in db.execute(sql):cities[c]["conflicting_addresses"]+=n
+        samples=[]
+        cursor=db.execute("SELECT city,district,normalized,latitude,longitude FROM address WHERE precision='doorplate' ORDER BY city,district")
+        while True:
+            batch=cursor.fetchmany(40000)
+            if not batch:break
+            for key,rows in itertools.groupby(batch,key=lambda x:(x[0],x[1])):
+                c,d=key;rows=list(rows);record=cities[c]
+                if key not in buffered:
+                    record["unassessed_coordinate_rows"]+=len(rows);continue
+                x=np.array([r[4] for r in rows]);y=np.array([r[3] for r in rows])
+                inside=shapely.contains_xy(buffered[key],x,y)
+                bad=np.flatnonzero(~inside);n=len(bad)
+                record["outside_district_review"]+=n
+                record["districts"][d]["outside_district_review"]+=n
+                if n and len(samples)<500:
+                    for i in bad[:min(n,500-len(samples))]:
+                        row=rows[int(i)];samples.append({"city":c,"district":d,"address":row[2],"latitude":row[3],"longitude":row[4]})
+    doc={"generated_at":report["generated_at"],"total_unique_doors":report["total_distinct"],"sources":external,"warnings":warnings,"definition":"官方114年度點位原始筆數含不同口徑，不能直接當唯一門牌覆蓋率分母；超出行政區加約250公尺緩衝為待複核點，不移動或猜測座標。","cities":cities,"outside_district_samples":samples}
+    p=root/"quality-report.json";p.write_text(json.dumps(doc,ensure_ascii=False,indent=2),encoding="utf-8")
+    compact={c:{k:v for k,v in d.items() if k!="districts"} for c,d in cities.items()}
+    print("ADDRESS_QUALITY_AUDIT "+json.dumps({"sources":external,"warnings":warnings,"cities":compact},ensure_ascii=False),flush=True)
+    print("ADDRESS_COORDINATE_REVIEW_SAMPLES "+json.dumps(samples[:30],ensure_ascii=False),flush=True)
+if __name__=="__main__":main()

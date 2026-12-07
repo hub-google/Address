@@ -85,12 +85,19 @@ export function match(p,rows,meta){
   return {...out,...candidates[0],status:multiple?"ambiguous":incomplete?"inferred":"matched",warning,candidates:multiple?candidates:[]};
 }
 // Exact matches are preferred; aliases are consulted only if there is no exact match.
+function candidatePrefixes(p,meta){
+  if(p.city&&p.district)return [p.city+p.district];
+  if(p.adminCandidates?.length)return p.adminCandidates;
+  return Object.entries(meta?.admin?.districts||meta?.districts||{}).flatMap(([c,ds])=>
+    p.city&&p.city!==c?[]:ds.filter(d=>!p.district||d===p.district).map(d=>c+d));
+}
 export function queryBodies(p,meta){
   const keys=[p.body];
   if(meta?.alias_index){
-    const prefix=p.city+p.district;
-    const a=aliasBody(p.body,prefix,meta.admin);
-    if(a!==p.body)keys.push(a);
+    for(const prefix of candidatePrefixes(p,meta)){
+      const a=aliasBody(p.body,prefix,meta.admin);
+      if(a!==p.body)keys.push(a);
+    }
   }
   return [...new Set(keys)];
 }
@@ -101,22 +108,44 @@ export function multiParts(p,meta){
 }
 export function matchWithAliases(p,rowsFor,meta){
   const get=q=>{
-    const exact=match(q,rowsFor(bucket(q.body)).filter(r=>r.length===5),meta);
-    if(!meta.alias_index||exact.status==="matched"||exact.status==="inferred"||exact.status==="ambiguous"||!q.valid)return exact;
-    const prefix=q.city+q.district;
-    const key=aliasBody(q.body,prefix,meta.admin);
-    const matches=rowsFor(bucket(key)).filter(r=>{
-      if(r[0]!==key||!q.city||!q.district||!r[1].startsWith(prefix))return false;
-      const actual=r[1].slice(prefix.length);
-      const qv=villageOf(q.body,prefix,meta.admin),rv=villageOf(actual,prefix,meta.admin);
-      // Never discard conflicting explicitly named villages.
-      return !(qv&&rv&&qv!==rv)&&aliasBody(actual,prefix,meta.admin)===key;
-    });
-    const points=[...new Map(matches.map(r=>[JSON.stringify(r.slice(2,4)),r])).values()];
-    if(!points.length)return exact;
-    if(points.length>1)return {...exact,status:"ambiguous",warning:"地址格式等價比對仍有多個座標，請確認。",candidates:points.map(r=>({address:r[1]+q.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],precision:"doorplate"}))};
-    const r=points[0];
-    return {...exact,address:q.normalized,latitude:r[3],longitude:r[2],source:meta.sources[r[4]],precision:"doorplate",status:q.originalIncomplete?"inferred":"matched",warning:"門牌座標來自同一行政區的等價地址比對；村里或鄰文字保留原始正規化結果。"};
+    const exactRows=rowsFor(bucket(q.body)).filter(r=>r.length===5);
+    const exact=match(q,exactRows,meta);
+    if(!meta.alias_index||!q.valid||(!q.originalIncomplete&&["matched","inferred","ambiguous"].includes(exact.status)))return exact;
+    if(q.city&&!meta.cities[q.city])return exact;
+    const prefixes=candidatePrefixes(q,meta),allowed=new Set(prefixes);
+    const possible=new Map();
+    for(const prefix of prefixes){
+      const key=aliasBody(q.body,prefix,meta.admin);
+      if(!possible.has(key))possible.set(key,new Set());
+      possible.get(key).add(prefix);
+    }
+    const matches=[];
+    for(const [key,prefs] of possible){
+      for(const r of rowsFor(bucket(key))){
+        if(r[0]!==key)continue;
+        const city=CITIES.find(c=>r[1].startsWith(c));
+        if(!city)continue;
+        const district=(meta.admin?.districts?.[city]||meta.districts?.[city]||[]).find(d=>r[1].startsWith(city+d));
+        const prefix=district?city+district:parts(r[1]).city+parts(r[1]).district;
+        if(!prefs.has(prefix)||!allowed.has(prefix))continue;
+        const actual=r[1].slice(prefix.length);
+        const qv=villageOf(q.body,prefix,meta.admin),rv=villageOf(actual,prefix,meta.admin);
+        if(qv&&rv&&qv!==rv)continue;
+        if(aliasBody(actual,prefix,meta.admin)!==key)continue;
+        matches.push(r);
+      }
+    }
+    // The same point can serve two different doors: deduplicate by address AND coordinate.
+    const unique=[...new Map(matches.map(r=>[JSON.stringify(r.slice(1,4)),r])).values()];
+    if(!unique.length)return exact;
+    unique.sort((a,b)=>a[1].localeCompare(b[1],"zh-TW")||a[2]-b[2]||a[3]-b[3]);
+    const candidates=unique.map(r=>({address:r[1]+q.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],precision:"doorplate"}));
+    if(candidates.length>1)return {...exact,address:q.normalized,longitude:null,latitude:null,status:"ambiguous",warning:"等價門牌比對仍有多個地址或座標，請補全行政區或選擇候選。",candidates};
+    const r=unique[0];
+    const explicit=q.city&&q.district;
+    // Keep validated explicit village/neighbor text; if prefix is incomplete use the matched full address.
+    const address=explicit?q.normalized:r[1]+q.floor;
+    return {...exact,address,latitude:r[3],longitude:r[2],source:meta.sources[r[4]],precision:"doorplate",status:q.originalIncomplete?"inferred":"matched",candidates:[],warning:"門牌座標來自同一行政區的等價地址比對；缺漏行政區依現有唯一門牌補全。"};
   };
   const exact=get(p);
   if(["matched","inferred","ambiguous"].includes(exact.status))return exact;

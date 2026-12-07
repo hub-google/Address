@@ -102,7 +102,7 @@ def import_files(spec,files,folder,prior_count):
                         ok+=1;file_ok+=1;d=split(addr)[1];districts.add(d);file_d.add(d)
                     except (ValueError,TypeError,KeyError,OverflowError) as e:
                         errors[str(e)[:120]]+=1
-                        if str(e) in ("not a complete doorplate","district parse mismatch"):
+                        if str(e) in ("not a complete doorplate","district parse mismatch","unrecognized source doorplate unit"):
                             house=get(row,"號","號樓","number","HouseNumber","號(號)")
                             pattern=re.sub(r"[0-9０-９]","D",house)
                             rejected_patterns[(str(e),pattern[:70])]+=1
@@ -174,6 +174,16 @@ def main():
             if r["status"] in GOOD:
                 path=r.pop("county_db")
                 db.execute("ATTACH DATABASE ? AS county",(path,))
+                previous_by_district=dict(db.execute("SELECT district,COUNT(DISTINCT normalized) FROM address WHERE city=? GROUP BY district",(city,)))
+                candidate_by_district=dict(db.execute("SELECT district,COUNT(DISTINCT normalized) FROM county.address GROUP BY district"))
+                losses={d:{"previous":n,"candidate":candidate_by_district.get(d,0)} for d,n in previous_by_district.items() if (n>=100 and candidate_by_district.get(d,0)<n*.90) or (n>0 and not candidate_by_district.get(d,0))}
+                if losses:
+                    db.execute("DETACH DATABASE county")
+                    Path(path).unlink(missing_ok=True)
+                    r={"city":city,"status":"retained_official" if old.get(city,{}).get("source",{}).get("source_kind","government")=="government" else "retained_backup","reason":"行政區門牌數下降，保留舊資料","district_losses":losses,"attempts":r.get("attempts",[])}
+                    results[-1]=r
+                    print("DISTRICT_REGRESSION_REJECTED "+json.dumps(r,ensure_ascii=False),flush=True)
+                    continue
                 try:
                     db.execute("BEGIN")
                     db.execute("DELETE FROM address WHERE city=?",(city,))

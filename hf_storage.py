@@ -16,6 +16,9 @@ def main():
     from huggingface_hub import CommitOperationAdd
     existing=set(api.list_repo_files(repo_id=repo,repo_type="dataset"))
     ops=[CommitOperationAdd(path_in_repo="Address/report.json",path_or_fileobj=report)]
+    quality=root/"quality-report.json"
+    if quality.is_file():
+        ops.append(CommitOperationAdd(path_in_repo="Address/quality-report.json",path_or_fileobj=quality))
     missing=[]
     def add_raw(row,entry,kind):
         p=Path(entry["file"])

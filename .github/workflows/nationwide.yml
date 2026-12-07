@@ -3,6 +3,10 @@ on:
   schedule:
     # Taiwan 02:23 on the 7th and 22nd, two real runs per month; no daily no-op runs.
     - cron: '23 18 6,21 * *'
+  push:
+    branches: [main]
+    paths:
+      - 'quality_audit.py'
   workflow_dispatch:
     inputs:
       refresh_all:
@@ -76,8 +80,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python -m unittest discover -s tests -v
-          if [ '${{ steps.hfcheck.outputs.mode }}' = 'initialize' ] || [ '${{ github.event_name }}' = 'schedule' ] || [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
+          if [ '${{ steps.hfcheck.outputs.mode }}' = 'initialize' ] || [ '${{ github.event_name }}' = 'schedule' ] || [ '${{ github.event_name }}' = 'push' ] || [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
           python snapshot.py --published
+      - name: 比對官方點位總數與全庫行政區座標品質
+        run: python quality_audit.py
       - name: 更新後再次換取HF短效身分
         run: |
           set -euo pipefail
@@ -110,7 +116,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nationwide-data-audit
-          path: data/real-report.json
+          path: |
+            data/real-report.json
+            data/quality-report.json
           retention-days: 14
   publish:
     name: 02 從同一HF版本發布並驗收網站
