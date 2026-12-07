@@ -43,6 +43,23 @@ function adminInfo(base,admin){
   if(official){const offset=body.length-roadText.length;body=body.slice(0,offset)+official+body.slice(offset+roadKey.length)}
   return {city:resolvedCity,district:prefix.slice(resolvedCity.length),body,base:prefix+body,completed,adminCandidates:choices.length>1&&(city||district||roadMatches.length)?choices:[],originalIncomplete:!city||!district};
 }
+// Alias keys are never authoritative address text. They only retrieve actual stored rows.
+export function aliasBody(body,prefix,admin){
+  let s=adminKey(body);
+  for(let n=Math.min(12,s.length-1);n>1;n--){
+    const v=s.slice(0,n);
+    if(!(admin?.villages?.[v]||[]).includes(prefix))continue;
+    const tail=s.slice(n).replace(/^\d+鄰/u,"");
+    if(/[^\d之號-]/u.test(tail)&&/\d+號(?:之\d+)?$/u.test(tail))s=tail;
+    break;
+  }
+  return s.replace(/(\d+)號之(\d+)$/u,"$1之$2號");
+}
+function villageOf(body,prefix,admin){
+  const s=adminKey(body);
+  for(let n=Math.min(12,s.length-1);n>1;n--)if((admin?.villages?.[s.slice(0,n)]||[]).includes(prefix))return s.slice(0,n);
+  return "";
+}
 export function prepare(raw,meta){
   const cleaned=clean(raw);
   const m=/^(.+?號(?:之\d+)?)(地下(?:\d+樓|室)(?:之\d+)?|\d+樓(?:之\d+)?(?:\d+室)?)?$/.exec(cleaned);
@@ -66,6 +83,54 @@ export function match(p,rows,meta){
   const multiple=candidates.length>1;
   const warning=multiple?"輸入地址有 "+candidates.length+" 個可能結果（或座標不同）。目前暫顯示第一筆，請確認或選擇其他候選。":incomplete?"原始地址缺少縣市或行政區，已依目前收錄資料補全唯一門牌；其他未收錄地區仍可能有同名地址。":"";
   return {...out,...candidates[0],status:multiple?"ambiguous":incomplete?"inferred":"matched",warning,candidates:multiple?candidates:[]};
+}
+// Exact matches are preferred; aliases are consulted only if there is no exact match.
+export function queryBodies(p,meta){
+  const keys=[p.body];
+  if(meta?.alias_index){
+    const prefix=p.city+p.district;
+    const a=aliasBody(p.body,prefix,meta.admin);
+    if(a!==p.body)keys.push(a);
+  }
+  return [...new Set(keys)];
+}
+export function multiParts(p,meta){
+  // A list of doorplates denotes separate real buildings, not a fabricated doorplate.
+  const m=/^(.*?)(\d+(?:之\d+)?(?:[、,，]\d+(?:之\d+)?)+)號$/u.exec(p.base);
+  return m?m[2].split(/[、,，]/u).map(n=>prepare(m[1]+n+"號"+p.floor,meta)):[];
+}
+export function matchWithAliases(p,rowsFor,meta){
+  const get=q=>{
+    const exact=match(q,rowsFor(bucket(q.body)).filter(r=>r.length===5),meta);
+    if(!meta.alias_index||exact.status==="matched"||exact.status==="inferred"||exact.status==="ambiguous"||!q.valid)return exact;
+    const prefix=q.city+q.district;
+    const key=aliasBody(q.body,prefix,meta.admin);
+    const matches=rowsFor(bucket(key)).filter(r=>{
+      if(r[0]!==key||!q.city||!q.district||!r[1].startsWith(prefix))return false;
+      const actual=r[1].slice(prefix.length);
+      const qv=villageOf(q.body,prefix,meta.admin),rv=villageOf(actual,prefix,meta.admin);
+      // Never discard conflicting explicitly named villages.
+      return !(qv&&rv&&qv!==rv)&&aliasBody(actual,prefix,meta.admin)===key;
+    });
+    const points=[...new Map(matches.map(r=>[JSON.stringify(r.slice(2,4)),r])).values()];
+    if(!points.length)return exact;
+    if(points.length>1)return {...exact,status:"ambiguous",warning:"地址格式等價比對仍有多個座標，請確認。",candidates:points.map(r=>({address:r[1]+q.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],precision:"doorplate"}))};
+    const r=points[0];
+    return {...exact,address:q.normalized,latitude:r[3],longitude:r[2],source:meta.sources[r[4]],precision:"doorplate",status:q.originalIncomplete?"inferred":"matched",warning:"門牌座標來自同一行政區的等價地址比對；村里或鄰文字保留原始正規化結果。"};
+  };
+  const exact=get(p);
+  if(["matched","inferred","ambiguous"].includes(exact.status))return exact;
+  const parts=multiParts(p,meta);
+  if(parts.length<2||parts.length>20)return exact;
+  const hits=parts.map(get);
+  if(hits.some(r=>!["matched","inferred"].includes(r.status)||!Number.isFinite(r.latitude)||!Number.isFinite(r.longitude)))return {...exact,warning:"多門牌地址並非每個門牌均已確認，暫不提供座標。"};
+  const first=hits[0],rad=Math.PI/180;
+  const distance=r=>{const a=Math.sin((r.latitude-first.latitude)*rad/2)**2+Math.cos(r.latitude*rad)*Math.cos(first.latitude*rad)*Math.sin((r.longitude-first.longitude)*rad/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(a)))};
+  if(hits.some(r=>distance(r)>50))return {...exact,warning:"多門牌座標相距超過50公尺，不能以單一座標代表。"};
+  return {...first,address:p.normalized,status:p.originalIncomplete?"inferred":"matched",warning:"已確認列出的所有門牌，彼此相距50公尺內；座標採第一個門牌的真實位置。"};
+}
+export function queryBuckets(p,meta){
+  return [...new Set([p,...multiParts(p,meta)].flatMap(q=>queryBodies(q,meta).map(bucket)))];
 }
 export const HEADERS=["地址","正規化後地址","緯度","經度"];
 function oneColumn(rows){

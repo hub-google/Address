@@ -39,6 +39,7 @@ jobs:
         run: |
           node tests/csv-parser.mjs
           node tests/floor-parser.mjs
+          node tests/address-alias.mjs
           python -m unittest discover -s tests -v
       - name: 還原已驗證的門牌資料快取
         id: dbcache
@@ -91,8 +92,8 @@ jobs:
           retention-days: 7
       - name: 產生網站門牌索引
         run: |
-          python build_pages.py
           python build_admin.py
+          python build_pages.py
           node tests/admin-normalization.mjs
       - name: 安裝固定版本Excel解析元件
         run: |

@@ -13,7 +13,7 @@ const shards=new Map();
 function rows(key){if(!manifest.buckets.includes(key))return [];if(!shards.has(key))shards.set(key,JSON.parse(gunzipSync(readFileSync("_site/data/"+manifest.revision+"/"+key+".json.gz")).toString("utf8")));return shards.get(key)}
 function km(lat,lon,x,y){const r=Math.PI/180,a=Math.sin((x-lat)*r/2)**2+Math.cos(lat*r)*Math.cos(x*r)*Math.sin((y-lon)*r/2)**2;return 6371000*2*Math.asin(Math.min(1,Math.sqrt(a)))}
 function evaluate(engine,c){
- const p=engine.prepare(c.raw,manifest),r=engine.match(p,rows(engine.bucket(p.body)),manifest);
+ const p=engine.prepare(c.raw,manifest),r=engine.matchWithAliases?engine.matchWithAliases(p,rows,manifest):engine.match(p,rows(engine.bucket(p.body)).filter(r=>r.length===5),manifest);
  const dist=Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)?km(c.reference_lat,c.reference_lon,r.latitude,r.longitude):null;
  const actualAddress=r.status==="ambiguous"?p.normalized:r.address;
  const correct=actualAddress===c.expected;

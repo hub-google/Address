@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {prepare,bucket,matchWithAliases,queryBuckets} from "../web/engine.mjs";
+const meta={alias_index:true,total:2,cities:{"臺東縣":2},sources:[{name:"test"}],admin:{districts:{"臺東縣":["測試鄉"]},villages:{"甲村":["臺東縣測試鄉"],"乙村":["臺東縣測試鄉"]},roads:{},road_spellings:{}}};
+const rows=[["測試路1號","臺東縣測試鄉測試路1號",121,22,0],["測試路2號","臺東縣測試鄉測試路2號",121.00001,22,0]];
+const get=k=>rows.filter(r=>bucket(r[0])===k);
+let p=prepare("臺東縣測試鄉甲村3鄰測試路1號",meta),r=matchWithAliases(p,get,meta);
+assert.equal(r.latitude,22);assert.equal(r.address,p.normalized);
+p=prepare("臺東縣測試鄉測試路1、2號",meta);r=matchWithAliases(p,get,meta);
+assert.equal(r.latitude,22);assert.equal(r.address,p.normalized);assert.match(r.warning,/第一個門牌/);assert.ok(queryBuckets(p,meta).includes(bucket("測試路2號")));
+p=prepare("臺東縣測試鄉測試路1、3號",meta);assert.equal(matchWithAliases(p,get,meta).latitude,null);
+const conflict=[["測試路1號","臺東縣測試鄉乙村測試路1號",121,22,0,"乙村測試路1號"]];
+p=prepare("臺東縣測試鄉甲村測試路1號",meta);assert.equal(matchWithAliases(p,k=>conflict.filter(r=>bucket(r[0])===k),meta).latitude,null);
+console.log("ALIAS_RULES_VERIFIED");

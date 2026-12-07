@@ -1,5 +1,5 @@
 """Export verified doorplate rows into bounded browser-readable gzip shards."""
-import argparse, gzip, hashlib, json, shutil, sqlite3
+import argparse, gzip, hashlib, json, shutil, sqlite3, re
 from collections import defaultdict
 from pathlib import Path
 from address import CITIES
@@ -8,6 +8,18 @@ def bucket(body):
     for b in body.encode("utf-8"):
         h=((h^b)*16777619)&0xffffffff
     return f"{h&4095:03x}"
+def alias_body(body,known_villages):
+    """Search-only equivalence. Never change the stored official address/coordinates."""
+    s=body.replace("台","臺")
+    for n in range(min(12,len(s)-1),1,-1):
+        if s[:n] in known_villages:
+            tail=re.sub(r"^\d+鄰","",s[n:])
+            # Village-only numbers must not be conflated across villages.
+            if re.search(r"[^\d之號-]",tail) and re.search(r"\d+號(?:之\d+)?$",tail):
+                s=tail
+            break
+    return re.sub(r"(\d+)號之(\d+)$",r"\1之\2號",s)
+
 def build(db_path,report_path,site):
     site=Path(site);shutil.copytree("web",site,dirs_exist_ok=True)
     # Version assets by content; do not let an old browser module survive a new release.
@@ -20,7 +32,12 @@ def build(db_path,report_path,site):
     index=site/"index.html"
     index.write_text(index.read_text(encoding="utf-8").replace("./app.mjs",f"./app.mjs?v={av}").replace("./style.css",f"./style.css?v={cv}"),encoding="utf-8")
     report=json.loads(Path(report_path).read_text(encoding="utf-8"))
-    revision=hashlib.sha256(Path(report_path).read_bytes()).hexdigest()[:16]
+    admin_path=site/"data"/"admin.json"
+    admin=json.loads(admin_path.read_text(encoding="utf-8")) if admin_path.exists() else {}
+    villages_by_district=defaultdict(set)
+    for village,prefixes in admin.get("villages",{}).items():
+        for prefix in prefixes:villages_by_district[prefix].add(village)
+    revision=hashlib.sha256(Path(report_path).read_bytes()+Path(__file__).read_bytes()+(admin_path.read_bytes() if admin_path.exists() else b"")).hexdigest()[:16]
     target=site/"data"/revision;target.mkdir(parents=True,exist_ok=True)
     eligible={s["source"]["page"]:s["source"] for s in report["sources"] if s["status"] in ("imported","partial_imported") and (s["source"].get("license","").startswith("政府資料開放授權條款") or (s["source"].get("source_kind")=="openaddresses" and s["source"].get("license")=="CC BY 4.0" and s["source"].get("upstream_page") and s["source"].get("attribution") and s["source"].get("license_url")))}
     conn=sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro",uri=True)
@@ -41,7 +58,7 @@ def build(db_path,report_path,site):
         handles.move_to_end(k);handles[k].write(line+"\n")
     try:
         prev=None
-        for a,city,body,lon,lat,source,url,version in conn.execute("SELECT normalized,city,body,longitude,latitude,source,source_url,version FROM address WHERE precision='doorplate' ORDER BY normalized,longitude,latitude"):
+        for a,city,district,body,lon,lat,source,url,version in conn.execute("SELECT normalized,city,district,body,longitude,latitude,source,source_url,version FROM address WHERE precision='doorplate' ORDER BY normalized,longitude,latitude"):
             if url not in eligible:continue
             item=(source,url,version)
             if item not in source_index:
@@ -49,6 +66,10 @@ def build(db_path,report_path,site):
             if a!=prev:counts[city]+=1;prev=a
             k=bucket(body);buckets.add(k)
             write(k,json.dumps([body,a,lon,lat,source_index[item]],ensure_ascii=False,separators=(",",":")))
+            alias=alias_body(body,villages_by_district[city+district])
+            if alias!=body:
+                k=bucket(alias);buckets.add(k)
+                write(k,json.dumps([alias,a,lon,lat,source_index[item],body],ensure_ascii=False,separators=(",",":")))
     finally:
         for f in handles.values():f.close()
         conn.close()
@@ -62,7 +83,7 @@ def build(db_path,report_path,site):
     shutil.rmtree(temp)
     total=sum(counts.values())
     if not total:raise ValueError("No licensed verified doorplates; refusing empty deployment")
-    manifest=dict(revision=revision,total=total,cities=counts,districts=districts,sources=sources,buckets=sorted(buckets),generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"],"missing_districts":s.get("missing_districts",[])} for s in report["sources"] if s["status"] in ("imported","partial_imported") and (s.get("rejected",0)>0 or s.get("missing_districts"))])
+    manifest=dict(alias_index=bool(admin),revision=revision,total=total,cities=counts,districts=districts,sources=sources,buckets=sorted(buckets),generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"],"missing_districts":s.get("missing_districts",[])} for s in report["sources"] if s["status"] in ("imported","partial_imported") and (s.get("rejected",0)>0 or s.get("missing_districts"))])
     (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     if size>900*1024**2:raise ValueError("Pages size limit; requires finer external data storage")
