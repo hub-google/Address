@@ -25,6 +25,9 @@ def build(db_path,report_path,site):
     eligible={s["source"]["page"] for s in report["sources"] if s["status"] in ("imported","partial_imported") and s["source"].get("license","").startswith("政府資料開放授權條款")}
     conn=sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro",uri=True)
     if conn.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise ValueError("corrupt database")
+    districts={c:[] for c in CITIES}
+    for city,district in conn.execute("SELECT DISTINCT city,district FROM address WHERE precision='doorplate' ORDER BY city,district"):
+        if city in districts and district:districts[city].append(district)
     counts={c:0 for c in CITIES};sources=[];source_index={};buckets=set()
     # Stream to disk with a small open-file cache; avoid holding all Taiwan addresses in RAM.
     import functools
@@ -59,7 +62,7 @@ def build(db_path,report_path,site):
     shutil.rmtree(temp)
     total=sum(counts.values())
     if not total:raise ValueError("No licensed verified doorplates; refusing empty deployment")
-    manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"]} for s in report["sources"] if s["status"] in ("imported","partial_imported") and s.get("rejected",0)>0])
+    manifest=dict(revision=revision,total=total,cities=counts,districts=districts,sources=sources,buckets=sorted(buckets),generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"]} for s in report["sources"] if s["status"] in ("imported","partial_imported") and s.get("rejected",0)>0])
     (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     if size>900*1024**2:raise ValueError("Pages size limit; requires finer external data storage")

@@ -1,0 +1,6 @@
+{
+  "source": "https://data.gov.tw/dataset/5950",
+  "originRun": 47741801131,
+  "artifact": 16026431129,
+  "notes": "The original 110-case artifact is preserved; sample selection is deterministic from the source; source hash is saved in test-evidence/source.json."
+}
