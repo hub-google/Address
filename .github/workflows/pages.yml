@@ -8,6 +8,7 @@ on:
       - 'real_data.py'
       - 'sources/catalog.json'
       - 'tests/pages-smoke.mjs'
+      - 'tests/csv-parser.mjs'
       - '.github/workflows/pages.yml'
 permissions:
   contents: read
@@ -29,6 +30,8 @@ jobs:
         with:
           node-version: '22'
       - run: pip install -r requirements.txt
+      - name: CSV 解析單元驗收
+        run: node tests/csv-parser.mjs
       - name: 還原已驗證的門牌資料快取
         id: dbcache
         uses: actions/cache@v4
@@ -53,13 +56,13 @@ jobs:
             data/real-report.json
           key: address-db-v2-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
       - name: 嘗試保存真實門牌至HF
-        if: success() && steps.dbcache.outputs.cache-hit != 'true'
+        if: success()
         continue-on-error: true
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
         run: |
-          if [ -n "$HF_TOKEN" ]; then python hf_storage.py; else echo 'HF_TOKEN missing; upload not performed'; fi
+          if [ -n "$HF_TOKEN" ] && [ -d data/raw ]; then python hf_storage.py; else echo 'HF upload not performed: missing token or raw source files'; fi
       - name: 保存真實門牌匯入報告
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {readRows,parseCSV,csvText} from "../web/engine.mjs";
+const a="新北市三峽區三十股路10號",b="桃園市中壢區七和一街101號";
+const read=s=>readRows(null,new TextEncoder().encode(s),"actual.csv");
+assert.deepEqual(read("\ufeff地址\r\n"+a+"\r\n"),[a]);
+assert.deepEqual(read('"地址"\n"'+a+'"\n"'+b+'"\n'),[a,b]);
+assert.deepEqual(read("地址\n"+a+"\n\n"+b+"\n"),[a,"",b]);
+assert.throws(()=>read("地址,其他\n"+a+",abc"),/一欄/);
+assert.deepEqual(parseCSV('"地址"\r\n"'+a+',1樓"\r\n'),[["地址"],[a+",1樓"]]);
+assert.ok(csvText([["地址","正規化後地址","經度","緯度"],[a,a,121.43269151063865,24.910543992558726]]).includes(a));
+console.log("CSV_PARSE_VERIFIED");

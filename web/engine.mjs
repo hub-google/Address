@@ -11,5 +11,42 @@ export function prepare(raw){const normalized=clean(raw);const m=/^(.+?號(?:之
 export function bucket(body){let h=2166136261;for(const b of new TextEncoder().encode(body)){h=Math.imul(h^b,16777619)>>>0}return (h&4095).toString(16).padStart(3,"0")}
 export function match(p,rows,meta){const out={address:p.normalized,longitude:null,latitude:null,status:"not_found",candidates:[]};if(!p.valid)return {...out,status:"invalid"};if(!meta.total)return {...out,status:"data_unavailable"};let matches=rows.filter(r=>r[0]===p.body&&(!p.city||r[1].startsWith(p.city)));if(p.city&&p.district)matches=matches.filter(r=>r[1]===p.base);else return {...out,status:matches.length?"ambiguous":"not_found",candidates:[...new Set(matches.map(r=>r[1]))].slice(0,20)};const unique=new Map(matches.map(r=>[JSON.stringify(r.slice(1,4)),r]));if(unique.size!==1)return {...out,status:unique.size?"ambiguous":(meta.cities[p.city]?"not_found":"data_unavailable"),candidates:[...new Set(matches.map(r=>r[1]))].slice(0,20)};const r=unique.values().next().value;return {...out,address:r[1]+p.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],status:"matched",precision:"doorplate"}}
 export const HEADERS=["地址","正規化後地址","經度","緯度"];
-export function readRows(XLSX,bytes,name){let data=bytes;if(/\.csv$/i.test(name)){try{data=new TextDecoder("utf-8",{fatal:true}).decode(bytes)}catch{data=new TextDecoder("big5",{fatal:true}).decode(bytes)}}const wb=XLSX.read(data,{type:typeof data==="string"?"string":"array",raw:true,cellFormula:false});const sheet=wb.Sheets[wb.SheetNames[0]];if(!sheet)throw Error("檔案沒有工作表");const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",blankrows:true,raw:false});if(!rows.length||String(rows[0][0]).replace(/^\ufeff/,"").trim()!=="地址"||rows[0].slice(1).some(x=>String(x).trim()!=="")||rows.slice(1).some(r=>r.slice(1).some(x=>String(x).trim()!=="")))throw Error("請使用一欄「地址」，第一列為欄名");return rows.slice(1).map(r=>String(r[0]??""))}
+function oneColumn(rows){
+  if(!rows.length||String(rows[0][0]??"").replace(/^\ufeff/,"").trim()!=="地址"||rows[0].length!==1||rows.slice(1).some(r=>r.length>1&&r.slice(1).some(x=>String(x??"").trim()!=="")))throw Error("請使用一欄「地址」，第一列為欄名");
+  return rows.slice(1).map(r=>String(r[0]??""));
+}
+export function parseCSV(text){
+  text=text.replace(/^\ufeff/,"");
+  const rows=[];let row=[],cell="",quoted=false,closed=false;
+  const field=()=>{row.push(cell);cell="";closed=false};
+  const endRow=()=>{field();rows.push(row);row=[]};
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else{quoted=false;closed=true}}else cell+=c;continue}
+    if(c===","){field();continue}
+    if(c==="\r"||c==="\n"){if(c==="\r"&&text[i+1]==="\n")i++;endRow();continue}
+    if(closed){if(c===" "||c==="\t")continue;throw Error("CSV 引號格式錯誤")}
+    if(c==='"'&&cell===""){quoted=true;continue}
+    if(c==='"')throw Error("CSV 引號格式錯誤");
+    cell+=c;
+  }
+  if(quoted)throw Error("CSV 引號未結束");
+  if(cell!==""||row.length||closed)endRow();
+  return rows;
+}
+export function readRows(XLSX,bytes,name){
+  if(/\.csv$/i.test(name)){
+    let text;
+    try{text=new TextDecoder("utf-8",{fatal:true}).decode(bytes)}catch{try{text=new TextDecoder("big5",{fatal:true}).decode(bytes)}catch{throw Error("CSV 編碼無法辨識，請使用 UTF-8 或 Big5")}}
+    return oneColumn(parseCSV(text));
+  }
+  if(!/\.(xlsx|xls)$/i.test(name))throw Error("請選擇 Excel 或 CSV 檔案");
+  if(!XLSX)throw Error("Excel 元件載入失敗，請重新整理");
+  const wb=XLSX.read(new Uint8Array(bytes),{type:"array",raw:true,cellFormula:false});
+  const sheet=wb.Sheets[wb.SheetNames[0]];
+  if(!sheet)throw Error("檔案沒有工作表");
+  const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",blankrows:true,raw:false});
+  if(rows[0])while(rows[0].length>1&&rows[0].at(-1)==="")rows[0].pop();
+  return oneColumn(rows);
+}
 export function csvText(rows){const safe=v=>{let s=String(v??"");if(typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};return "\ufeff"+rows.map(r=>r.map(safe).join(",")).join("\r\n")}
