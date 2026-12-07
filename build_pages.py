@@ -63,9 +63,22 @@ def build(db_path,report_path,site):
     temp=target.parent/"temp";temp.mkdir(exist_ok=True)
     from collections import OrderedDict
     handles=OrderedDict()
+    # With 4096 shards, 64 open handles cause millions of open/close operations.
+    # Raise the soft fd limit when Linux permits it; keep a safe fallback.
+    max_open=64
+    try:
+        import resource
+        soft,hard=resource.getrlimit(resource.RLIMIT_NOFILE)
+        target=min(8192,hard) if hard!=resource.RLIM_INFINITY else 8192
+        if target>soft: resource.setrlimit(resource.RLIMIT_NOFILE,(target,hard))
+        soft=resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+        max_open=min(4096,max(64,soft-128))
+    except (ImportError,OSError,ValueError):
+        pass
+    print("PAGES_IO_HANDLES "+str(max_open),flush=True)
     def write(k,line):
         if k not in handles:
-            if len(handles)>=64: handles.popitem(last=False)[1].close()
+            if len(handles)>=max_open: handles.popitem(last=False)[1].close()
             handles[k]=(temp/k).open("a",encoding="utf-8")
         handles.move_to_end(k);handles[k].write(line+"\n")
     try:
