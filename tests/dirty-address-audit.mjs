@@ -27,15 +27,19 @@ const inputBook=X.utils.book_new();X.utils.book_append_sheet(inputBook,X.utils.a
 const server=spawn("python",["-m","http.server","8766","--bind","127.0.0.1","--directory","_site"],{stdio:"ignore"});let browser;
 const summary={total:cases.length,cities:22,before:{},after:{}};
 for(const key of ["before","after"])for(const row of records)summary[key][row[key].reason]=(summary[key][row[key].reason]||0)+1;
+writeFileSync(root+"/summary.json",JSON.stringify(summary,null,2));writeFileSync(root+"/results.json",JSON.stringify(records,null,2));
 try{
  for(let i=0;i<60;i++){try{if((await fetch("http://127.0.0.1:8766/")).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch({headless:true});const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:1000}});
+ page.on("pageerror",e=>console.error("AUDIT_PAGE_ERROR",e.message));page.on("console",m=>{if(m.type()==="error")console.error("AUDIT_PAGE_CONSOLE",m.text())});
  await page.goto("http://127.0.0.1:8766/");await page.locator('#coverage[data-ready="true"]').waitFor();
  // Inspect real browser results for every row, not just direct engine calls.
  for(const ext of ["csv","xlsx"]){
   await page.locator("#file").setInputFiles(root+"/110-input."+ext);await page.locator("#batch").click();await page.waitForFunction(()=>!document.getElementById("batch").disabled,null,{timeout:120000});
   assert.ok(await page.locator("#exports").isVisible(),await page.locator("#batch-status").textContent());
-  const dl=page.waitForEvent("download");await page.locator(ext==="csv"?"csv":"excel").click();const d=await dl;await d.saveAs(root+"/browser-output."+ext);
+  await page.screenshot({path:root+"/batch-"+ext+"-before-download.png",fullPage:true});
+  console.log("BATCH_110_READY",ext,await page.locator("#batch-status").textContent());
+  const [d]=await Promise.all([page.waitForEvent("download",{timeout:120000}),page.locator(ext==="csv"?"csv":"excel").click()]);await d.saveAs(root+"/browser-output."+ext);
   const actual=ext==="csv"?current.parseCSV(readFileSync(root+"/browser-output.csv","utf8")):X.utils.sheet_to_json(X.read(readFileSync(root+"/browser-output.xlsx"),{type:"buffer"}).Sheets["地址"],{header:1,defval:""});
   assert.deepEqual(actual[0],["地址","正規化後地址","緯度","經度"]);assert.equal(actual.length,111);
   let differences=0;

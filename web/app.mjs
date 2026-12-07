@@ -34,7 +34,7 @@ function renderSingle(){
 }
 $("single-form").onsubmit=async e=>{e.preventDefault();$("lookup").disabled=true;$("single-status").textContent="查詢中…";$("single-result").hidden=true;$("mini-map").removeAttribute("src");try{await ready;single=await query(prepare($("address").value,meta));renderSingle()}finally{$("lookup").disabled=false}};
 $("copy").onclick=async()=>{if(single)try{await navigator.clipboard.writeText([single.address,single.latitude??"",single.longitude??""].join("\t"));$("single-status").textContent="已複製"}catch{$("single-status").textContent="無法複製，請手動選取"}};
-function save(name,text){let url=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));let a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function save(name,text){let url=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));let a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
 function excel(name,rows){if(!XLSX.utils?.book_new)throw Error("Excel 元件載入失敗");const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:42},{wch:42},{wch:17},{wch:17}];XLSX.utils.book_append_sheet(wb,ws,"地址");XLSX.writeFile(wb,name)}
 $("template").onclick=()=>{try{excel("地址範本.xlsx",[["地址"]])}catch(e){$("batch-status").textContent=e.message}};
 $("file").onchange=()=>{$("batch").disabled=!$("file").files.length;$("exports").hidden=true;output=null};

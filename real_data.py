@@ -58,7 +58,7 @@ def csv_text(data):
     for row in reader:
         yield {key(k):str(v or "").strip() for k,v in row.items() if k is not None}
 def key(s):
-    return re.sub(r"[\s_\-()（）,、]+","",unicodedata.normalize("NFKC",s)).lower()
+    return re.sub(r"[\s\ufeff_\-()（）\[\],、]+","",unicodedata.normalize("NFKC",s)).lower()
 def get(r,*names):
     for name in names:
         if key(name) in r and r[key(name)]: return r[key(name)]
@@ -84,7 +84,11 @@ def district_map(spec):
         name=next((v for k,v in fields.items() if k in ("townname","townname01","name") and v),"")
         if not name: continue
         for k in ("towncode","towncode01"):
-            if fields.get(k): m[fields[k]]=name
+            if fields.get(k):
+                code=fields[k];m[code]=name
+                # Seven-digit legacy codes: only use exact eight-digit codes with a terminal zero.
+                if len(code)==8 and code.endswith("0") and code[:-1] not in m:m[code[:-1]]=name
+                m[name]=name
     if not m: raise ValueError("NLSC district XML not recognized")
     return m
 def suffix(s,unit):
@@ -92,13 +96,13 @@ def suffix(s,unit):
     return s if s.endswith(unit) or (unit=="號" and "號" in s) else s+unit
 def convert(row,spec,m,transform):
     district=get(row,"行政區","鄉鎮市區名稱","district","townname")
-    code=get(row,"鄉鎮市區代碼","areacode","towncode","鄉鎮市區代碼(鄉鎮市區代碼)")
+    code=get(row,"鄉鎮市區代碼","areacode","towncode","鄉鎮市區代碼(鄉鎮市區代碼)","地址-行政區域代碼","鄉鎮市區")
     if not district: district=m.get(code,"")
     if not district: raise ValueError("unknown district "+code)
-    street=get(row,"街路段","街_路段","街、路段","streetroadsection","street、road、section","街路段(街路段)")
+    street=get(row,"街路段","街_路段","街、路段","streetroadsection","street、road、section","街路段(街路段)","街或路段")
     if not street:
         street=get(row,"street","街")+get(row,"road","路")
-        sec=get(row,"section","段")
+        sec=get(row,"section","段","路段")
         if sec: street+=suffix(sec,"段")
     area=get(row,"area","地區","地區(地區)")
     village=get(row,"village","村里","村里(村里)")
@@ -106,13 +110,13 @@ def convert(row,spec,m,transform):
     locality=street or area or village
     if not locality: raise ValueError("missing road or locality")
     if street and area and area not in street: locality+=area
-    addr=spec["city"]+district+locality+suffix(get(row,"lane","巷","巷(巷)"),"巷")+suffix(get(row,"alley","弄","弄(弄)"),"弄")+suffix(get(row,"number","號","號(號)"),"號")
+    addr=spec["city"]+district+locality+suffix(get(row,"lane","巷","巷(巷)"),"巷")+suffix(get(row,"alley","弄","弄(弄)"),"弄")+suffix(get(row,"number","號","號(號)","號樓","HouseNumber"),"號")
     if spec["crs"]=="EPSG:4326":
         x=get(row,"WGS84經度","longitude","lon")
         y=get(row,"WGS84緯度","latitude","lat")
     else:
-        x=get(row,"x_3826","橫座標","橫坐標","TWD97橫坐標","橫座標(TWD97二度分帶座標)")
-        y=get(row,"y_3826","縱座標","縱坐標","TWD97縱坐標","縱座標(TWD97二度分帶座標)")
+        x=get(row,"x_3826","橫座標","橫坐標","TWD97橫坐標","橫座標(TWD97二度分帶座標)","橫座標[E 坐標]","XCoordinate")
+        y=get(row,"y_3826","縱座標","縱坐標","TWD97縱坐標","縱座標(TWD97二度分帶座標)","縱座標[N 坐標]","YCoordinate")
     if not x or not y: raise ValueError("missing coordinate")
     lon,lat=transform(float(x),float(y))
     return addr,lat,lon
@@ -184,7 +188,7 @@ def process(spec,db,prefetched=None):
         result["error"]=str(e)[:500]
     return result
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--cities",nargs="+");p.add_argument("--reuse-raw",action="store_true");p.add_argument("--extend",action="store_true");a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--cities",nargs="+");p.add_argument("--reuse-raw",action="store_true");p.add_argument("--extend",action="store_true");p.add_argument("--allow-partial",action="store_true");a=p.parse_args()
     ROOT.mkdir(exist_ok=True); RAW.mkdir(exist_ok=True)
     tmp=ROOT/"address.next.sqlite"; tmp.unlink(missing_ok=True)
     prior_report=None
@@ -218,7 +222,7 @@ def main():
             db.commit()
             # Do not replace the prior complete report before the new database is ready.
     # A requested new city must be imported, otherwise fail and retain old database.
-    if a.extend and a.cities and any(not any(r["city"]==c and r["status"] in ("imported","partial_imported") for r in report["sources"]) for c in a.cities):
+    if a.extend and a.cities and not a.allow_partial and any(not any(r["city"]==c and r["status"] in ("imported","partial_imported") for r in report["sources"]) for c in a.cities):
         db.close();tmp.unlink(missing_ok=True);raise SystemExit("Requested city import failed; existing database preserved")
     # The full audit below is authoritative.
     counts=dict(db.execute("SELECT city,COUNT(DISTINCT normalized) FROM address GROUP BY city"))

@@ -47,10 +47,12 @@
     "code": "I",
     "page": "https://data.gov.tw/dataset/179401",
     "url": "https://data.chiayi.gov.tw/opendata/api/getResource?oid=3993920c-97cd-4492-b7ec-7ee892d54ece&rid=45e9ea25-c555-439e-94eb-8429f8082713",
-    "crs": null,
+    "crs": "EPSG:3826",
     "version": "2026-12-03",
     "source": "嘉義市政府",
-    "license": "政府資料開放授權條款第1版"
+    "license": "政府資料開放授權條款第1版",
+    "crs_basis": "政府戶政地址資料標準及已稽核原始橫縱坐標範圍；臺南資料集另明載TWD97",
+    "crs_reference": "https://schema.gov.tw/lists/161"
   },
   {
     "city": "臺南市",
@@ -61,9 +63,11 @@
     "code": "D",
     "source": "臺南市政府",
     "version": "2025",
-    "crs": null,
+    "crs": "EPSG:3826",
     "declared_crs": "TWD97",
-    "note": "地址行政區代碼與座標欄位需驗證"
+    "note": "地址行政區代碼與座標欄位需驗證",
+    "crs_basis": "政府戶政地址資料標準及已稽核原始橫縱坐標範圍；臺南資料集另明載TWD97",
+    "crs_reference": "https://data.gov.tw/dataset/120044"
   },
   {
     "city": "高雄市",
@@ -109,7 +113,9 @@
     "code": "K",
     "source": "苗栗縣政府",
     "version": "2026-06-30",
-    "crs": null
+    "crs": "EPSG:3826",
+    "crs_basis": "政府戶政地址資料標準及已稽核原始橫縱坐標範圍；臺南資料集另明載TWD97",
+    "crs_reference": "https://schema.gov.tw/lists/161"
   },
   {
     "city": "雲林縣",
@@ -147,7 +153,9 @@
     "code": "U",
     "source": "花蓮縣政府",
     "version": "2026-06-16",
-    "crs": null
+    "crs": "EPSG:3826",
+    "crs_basis": "政府戶政地址資料標準及已稽核原始橫縱坐標範圍；臺南資料集另明載TWD97",
+    "crs_reference": "https://schema.gov.tw/lists/161"
   },
   {
     "city": "澎湖縣",
@@ -184,15 +192,36 @@
   },
   {
     "city": "新竹縣",
-    "status": "not_verified"
+    "status": "official_download_link_crs_pending",
+    "page": "https://data.gov.tw/dataset/172380",
+    "url": "https://ws.hsinchu.gov.tw/001/Upload/1/opendata/8774/2663/03e34b18-f513-46f5-a561-6940cac83712.csv",
+    "code": "J",
+    "source": "新竹縣政府民政處",
+    "version": "2026-03-05",
+    "crs": null,
+    "license": "政府資料開放授權條款第1版"
   },
   {
     "city": "彰化縣",
-    "status": "not_verified"
+    "status": "official_download_link_crs_pending",
+    "page": "https://data.gov.tw/dataset/170727",
+    "url": "https://email.chcg.gov.tw/df/zf6yiecoy4nf5jgtbsacvhpwvog26v",
+    "code": "N",
+    "source": "彰化縣政府民政處",
+    "version": "2025-06-25",
+    "crs": null,
+    "license": "政府資料開放授權條款第1版"
   },
   {
     "city": "南投縣",
-    "status": "not_verified"
+    "status": "official_download_link_crs_pending",
+    "page": "https://data.nantou.gov.tw/dataset/69c9ce60-ec95-11f1-bd98-005056bfed9c",
+    "url": "https://data.nantou.gov.tw/dataset/972b2e28-815d-4a08-897f-6c8bb8e07e29/resource/fac7adf9-08d4-4a91-b2e8-fe4d50f191db/download/11510utf8.csv",
+    "code": "M",
+    "source": "南投縣政府民政處",
+    "version": "11510",
+    "crs": null,
+    "license": "政府資料開放授權條款第1版"
   },
   {
     "city": "宜蘭縣",
@@ -200,7 +229,11 @@
   },
   {
     "city": "臺東縣",
-    "status": "not_verified"
+    "status": "official_metadata_verified_download_pending",
+    "page": "https://data.gov.tw/dataset/165619",
+    "code": "V",
+    "source": "臺東縣政府",
+    "version": "2025-05-20"
   },
   {
     "city": "連江縣",
