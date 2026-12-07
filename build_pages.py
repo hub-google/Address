@@ -2,7 +2,7 @@
 import argparse, gzip, hashlib, json, shutil, sqlite3, re
 from collections import defaultdict
 from pathlib import Path
-from address import CITIES
+from address import CITIES, split
 def bucket(body):
     h=2166136261
     for b in body.encode("utf-8"):
@@ -19,6 +19,19 @@ def alias_body(body,known_villages):
                 s=tail
             break
     return re.sub(r"(\d+)號之(\d+)$",r"\1之\2號",s)
+
+def reconcile_district_key(address, city, district, body, known):
+    """Safely repair a legacy boundary only when the complete address proves it."""
+    if not known or district in known or not district or address!=city+district+body:
+        return district,body
+    canonical_city,canonical_district,canonical_body=split(address)
+    if (canonical_city==city and canonical_district in known and canonical_body
+            and canonical_district.startswith(district)):
+        # Do not try a correction when official prefixes could identify two districts.
+        matches=[name for name in known if name.startswith(district) and address.startswith(city+name)]
+        if matches==[canonical_district]:
+            return canonical_district,canonical_body
+    return district,body
 
 def build(db_path,report_path,site):
     site=Path(site);shutil.copytree("web",site,dirs_exist_ok=True)
@@ -42,9 +55,8 @@ def build(db_path,report_path,site):
     eligible={s["source"]["page"]:s["source"] for s in report["sources"] if s["status"] in ("imported","partial_imported") and (s["source"].get("license","").startswith("政府資料開放授權條款") or (s["source"].get("source_kind")=="openaddresses" and s["source"].get("license")=="CC BY 4.0" and s["source"].get("upstream_page") and s["source"].get("attribution") and s["source"].get("license_url")))}
     conn=sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro",uri=True)
     if conn.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise ValueError("corrupt database")
-    districts={c:[] for c in CITIES}
-    for city,district in conn.execute("SELECT DISTINCT city,district FROM address WHERE precision='doorplate' ORDER BY city,district"):
-        if city in districts and district:districts[city].append(district)
+    known_districts={city:frozenset(values) for city,values in admin.get("districts",{}).items()}
+    districts={c:set() for c in CITIES};rekeyed=defaultdict(int)
     counts={c:0 for c in CITIES};sources=[];source_index={};buckets=set()
     # Stream to disk with a small open-file cache; avoid holding all Taiwan addresses in RAM.
     import functools
@@ -60,6 +72,10 @@ def build(db_path,report_path,site):
         prev=None
         for a,city,district,body,lon,lat,source,url,version in conn.execute("SELECT normalized,city,district,body,longitude,latitude,source,source_url,version FROM address WHERE precision='doorplate' ORDER BY normalized,longitude,latitude"):
             if url not in eligible:continue
+            final_district,body=reconcile_district_key(a,city,district,body,known_districts.get(city))
+            if final_district!=district:rekeyed[city+final_district]+=1
+            district=final_district
+            if district:districts[city].add(district)
             item=(source,url,version)
             if item not in source_index:
                 source_index[item]=len(sources);sources.append(dict(name=source,url=url,version=version,source_kind=eligible[url].get("source_kind","government"),license=eligible[url].get("license"),license_url=eligible[url].get("license_url","https://data.gov.tw/license"),upstream_page=eligible[url].get("upstream_page",url),attribution=eligible[url].get("attribution",source)))
@@ -83,10 +99,10 @@ def build(db_path,report_path,site):
     shutil.rmtree(temp)
     total=sum(counts.values())
     if not total:raise ValueError("No licensed verified doorplates; refusing empty deployment")
-    manifest=dict(alias_index=bool(admin),revision=revision,total=total,cities=counts,districts=districts,sources=sources,buckets=sorted(buckets),generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"],"missing_districts":s.get("missing_districts",[])} for s in report["sources"] if s["status"] in ("imported","partial_imported") and (s.get("rejected",0)>0 or s.get("missing_districts"))])
+    manifest=dict(alias_index=bool(admin),revision=revision,total=total,cities=counts,districts={c:sorted(ds) for c,ds in districts.items()},sources=sources,buckets=sorted(buckets),generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"],"missing_districts":s.get("missing_districts",[])} for s in report["sources"] if s["status"] in ("imported","partial_imported") and (s.get("rejected",0)>0 or s.get("missing_districts"))])
     (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     if size>900*1024**2:raise ValueError("Pages size limit; requires finer external data storage")
-    print("PAGES_DATA "+json.dumps({"total":total,"cities":counts,"bytes":size},ensure_ascii=False),flush=True)
+    print("PAGES_DATA "+json.dumps({"total":total,"cities":counts,"repaired_legacy_district_rows":dict(rekeyed),"bytes":size},ensure_ascii=False),flush=True)
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--db",default="data/address.sqlite");p.add_argument("--report",default="data/real-report.json");p.add_argument("--site",default="_site");a=p.parse_args();build(a.db,a.report,a.site)
