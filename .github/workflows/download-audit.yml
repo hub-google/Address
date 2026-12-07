@@ -1,0 +1,61 @@
+name: 全台22縣市門牌完整下載驗收
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'download_audit.py'
+      - 'sources/download-audit.json'
+      - '.github/workflows/download-audit.yml'
+permissions:
+  contents: read
+jobs:
+  download:
+    name: 完整下載－${{ matrix.city }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        city: [臺北市, 新北市, 桃園市, 臺中市, 臺南市, 高雄市, 基隆市, 新竹市, 嘉義市, 新竹縣, 苗栗縣, 彰化縣, 南投縣, 雲林縣, 嘉義縣, 屏東縣, 宜蘭縣, 花蓮縣, 臺東縣, 澎湖縣, 金門縣, 連江縣]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt gdown openpyxl
+      - name: 下載完整原始檔並逐列驗證
+        run: python download_audit.py --city "${{ matrix.city }}"
+      - name: 保存完整下載稽核
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 下載稽核-${{ matrix.city }}
+          path: download-audit/report.json
+          if-no-files-found: error
+          retention-days: 14
+  summary:
+    needs: download
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 下載稽核-*
+          path: reports
+      - name: 全台22縣市驗收結算
+        run: |
+          python - <<'PY'
+          import json,pathlib,sys
+          r=[json.loads(p.read_text()) for p in pathlib.Path('reports').rglob('report.json')]
+          print(json.dumps([{k:x.get(k) for k in ('city','status','rows','valid_rows','error','attempts')} for x in r],ensure_ascii=False,indent=2))
+          pathlib.Path('all-download-results.json').write_text(json.dumps(r,ensure_ascii=False,indent=2))
+          ok=len(r)==22 and all(x['status']=='format_verified' for x in r)
+          sys.exit(0 if ok else 1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 全台下載驗收總表
+          path: all-download-results.json
+          retention-days: 14
