@@ -3,10 +3,6 @@ on:
   schedule:
     # Taiwan 02:23 on the 7th and 22nd, two real runs per month; no daily no-op runs.
     - cron: '23 18 6,21 * *'
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/nationwide.yml'
   workflow_dispatch:
     inputs:
       refresh_all:
