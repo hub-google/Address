@@ -39,7 +39,17 @@ jobs:
           restore-keys: |
             address-nationwide-
             address-db-v3-taipei-
+      - name: 快取遺失時嘗試還原正式HF資料
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+        run: |
+          if [ ! -s data/address.sqlite ] || [ ! -s data/real-report.json ]; then
+            if [ -n "$HF_TOKEN" ]; then python hf_restore.py || { echo '::warning::HF無法還原，將重新建立資料'; }; fi
+          fi
       - name: 擴充各縣市真實門牌
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python -m unittest discover -s tests -v
           if [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
@@ -56,7 +66,12 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
         run: |
-          if [ -n "$HF_TOKEN" ]; then python hf_storage.py; else echo "HF_TOKEN missing"; fi
+          if [ -n "$HF_TOKEN" ]; then
+            python hf_storage.py
+          else
+            echo "::warning::HF_TOKEN 未設定，未執行HF備份"
+            echo "### HF 備份未完成：HF_TOKEN 未設定" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: 保存全台匯入結果
         if: always()
         uses: actions/upload-artifact@v4

@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from refresh_sources import choose
-from source_selection import official_host,official_candidates,OA_CODES
+from source_selection import official_host,official_candidates,oa_config,OA_CODES
 class SelectionTests(unittest.TestCase):
     def test_host(self):
         self.assertTrue(official_host("https://data.gov.tw/file"))
@@ -35,3 +35,15 @@ class SelectionTests(unittest.TestCase):
         imp.return_value={"city":"臺北市","status":"imported"}
         choose({"city":"臺北市"},None,0,{})
         oa.assert_not_called()
+
+    @patch.dict("os.environ",{"GH_TOKEN":"test-token"})
+    @patch("source_selection.requests.get")
+    def test_oa_directory_uses_authenticated_api(self,get):
+        from unittest.mock import Mock
+        raw=Mock(status_code=404)
+        listing=Mock(status_code=200);listing.json.return_value=[{"name":"yilan.json"}]
+        get.side_effect=[raw,listing]
+        with self.assertRaisesRegex(ValueError,"district/other definitions: yilan.json"):
+            oa_config("宜蘭縣")
+        self.assertNotIn("headers",get.call_args_list[0].kwargs)
+        self.assertEqual(get.call_args_list[1].kwargs["headers"]["Authorization"],"Bearer test-token")

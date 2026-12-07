@@ -1,5 +1,5 @@
 """Government-first source resolution. OA is a distinct, attributable, missing-city fallback."""
-import csv,hashlib,io,json,re,time
+import csv,hashlib,io,json,re,time,os
 from pathlib import Path
 from urllib.parse import urlparse
 import requests
@@ -94,7 +94,10 @@ def oa_config(city):
     r=requests.get(OA_ROOT+path,timeout=(10,30))
     if r.status_code==404:
         # Inspect the county directory even when there is no regionwide file.
-        directory=requests.get("https://api.github.com/repos/openaddresses/openaddresses/contents/sources/tw/"+code,timeout=(10,30))
+        headers={"Accept":"application/vnd.github+json"}
+        token=os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        if token:headers["Authorization"]="Bearer "+token
+        directory=requests.get("https://api.github.com/repos/openaddresses/openaddresses/contents/sources/tw/"+code,headers=headers,timeout=(10,30))
         if directory.status_code==404:raise ValueError("OA has no county source directory")
         directory.raise_for_status()
         names=[x["name"] for x in directory.json() if x.get("name","").endswith(".json")]
