@@ -1,0 +1,27 @@
+name: 一次性停止被快版取代的舊網站建置
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/address-stop-slow-once.yml'
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cancel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 停止舊版64檔案把手的建置
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RUN=47795010071
+          status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '.status')"
+          if [ "$status" != completed ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/cancel"
+            echo "SLOW_PAGES_BUILD_CANCELLED"
+          else
+            echo "SLOW_PAGES_BUILD_ALREADY_DONE"
+          fi
