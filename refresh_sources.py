@@ -158,7 +158,7 @@ def district_regressions(db,city):
     canonical={}
     for old,n in previous.items():
         name=old
-        if old not in incoming and old and not old.endswith(("區","鎮","鄉","市")):
+        if old not in incoming and old:
             possible=[x for x in incoming if x.startswith(old) and x.endswith(("區","鎮","鄉","市"))]
             if len(possible)==1:
                 exact=possible[0];prefix=city+exact
