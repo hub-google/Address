@@ -1,0 +1,25 @@
+name: 正式網站真實門牌抽樣驗收
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["地址工具｜真實資料建置與網站發布"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  real-samples:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 安裝瀏覽器
+        run: |
+          npm install --no-save playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: 從正式門牌索引抽樣並驗收單筆及批次
+        run: node tests/live-real-samples.mjs

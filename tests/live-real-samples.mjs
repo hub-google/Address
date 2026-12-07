@@ -1,0 +1,72 @@
+// Real published index only. No fixtures, fixed addresses or fixed coordinates.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { gunzipSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { prepare,bucket } from "../web/engine.mjs";
+const site=(process.env.SITE_URL||"https://hub-google.github.io/Address/").replace(/\/?$/,"/");
+async function json(path){const r=await fetch(new URL(path,site),{cache:"no-store"});assert.ok(r.ok,"HTTP "+r.status+" "+path);return r.json()}
+const manifest=await json("data/manifest.json");
+assert.ok(manifest.total>0);
+assert.ok(manifest.cities["臺北市"]>0,"Taipei not yet published");
+const cities=Object.entries(manifest.cities).filter(([,n])=>n>0).map(([c])=>c);
+const selected=new Map(cities.map(c=>[c,[]]));
+// Reproducible pseudorandom shard ordering, seeded by actual published data revision.
+let seed=parseInt(manifest.revision.slice(0,8),16)>>>0;
+function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2**32}
+const keys=manifest.buckets.slice();
+for(let i=keys.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[keys[i],keys[j]]=[keys[j],keys[i]]}
+for(const k of keys.slice(0,Math.min(128,keys.length))){
+  const r=await fetch(new URL("data/"+manifest.revision+"/"+k+".json.gz",site));assert.ok(r.ok);
+  const data=Buffer.from(await r.arrayBuffer());const rows=JSON.parse(data[0]===31&&data[1]===139?gunzipSync(data).toString("utf8"):data.toString("utf8"));
+  const groups=new Map();
+  for(const row of rows){
+    const a=row[1];if(!groups.has(a))groups.set(a,[]);groups.get(a).push(row);
+  }
+  const candidates=[...groups.values()].filter(g=>new Set(g.map(r=>JSON.stringify(r.slice(2,4)))).size===1);
+  for(let i=candidates.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[candidates[i],candidates[j]]=[candidates[j],candidates[i]]}
+  for(const g of candidates){
+    const row=g[0],city=cities.find(c=>row[1].startsWith(c)),list=selected.get(city);
+    if(!list||list.length>=12||list.some(v=>v[1]===row[1]))continue;
+    const parsed=prepare(row[1]);if(!parsed.valid||parsed.base!==row[1]||parsed.body!==row[0]||bucket(parsed.body)!==k)continue;
+    assert.ok(Number.isFinite(row[2])&&Number.isFinite(row[3]));
+    list.push(row);
+  }
+  if([...selected.values()].every(v=>v.length>=12))break;
+}
+for(const city of cities)assert.ok(selected.get(city).length>=Math.min(12,manifest.cities[city]),"Insufficient real samples for "+city);
+const actual=[...selected.values()].flat();
+const fullwidth=s=>s.replace(/[0-9]/g,n=>String.fromCharCode(n.charCodeAt(0)+0xfee0)).replace(/^臺/,"台");
+const browser=await chromium.launch({headless:true});
+try{
+  const page=await browser.newPage({acceptDownloads:true});
+  await page.goto(site);
+  await page.locator("#example").waitFor({state:"visible"});
+  const expected=[];
+  for(const [i,row] of actual.entries()){
+    const raw=fullwidth(row[1]);
+    await page.locator("#address").fill(raw);await page.locator("#lookup").click();
+    await page.waitForFunction(()=>!document.getElementById("lookup").disabled);
+    assert.equal(await page.locator("#single-status").textContent(),"已確認門牌",raw);
+    assert.equal(await page.locator("#normalized").textContent(),row[1]);
+    assert.ok(Math.abs(Number(await page.locator("#longitude").textContent())-row[2])<1e-10);
+    assert.ok(Math.abs(Number(await page.locator("#latitude").textContent())-row[3])<1e-10);
+    expected.push([raw,row[1],row[2],row[3]]);
+  }
+  // Check independent multi-row import paths, row order, column names and real coordinates.
+  const csv="\ufeff地址\r\n"+expected.map(r=>'"'+r[0].replaceAll('"','""')+'"').join("\r\n")+"\r\n";
+  async function batch(buffer,name){
+    await page.locator("#file").setInputFiles({name,mimeType:name.endsWith(".csv")?"text/csv":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer});
+    await page.locator("#batch").click();await page.waitForFunction(()=>!document.getElementById("batch").disabled);
+    assert.ok(await page.locator("#exports").isVisible(),await page.locator("#batch-status").textContent());
+    assert.match(await page.locator("#batch-status").textContent(),new RegExp("匹配 "+expected.length.toLocaleString()+" 筆"));
+    const dl=page.waitForEvent("download");await page.locator("#excel").click();const path=await (await dl).path();
+    const output=await page.evaluate(async bytes=>{const X=await import("./vendor/xlsx.mjs");const w=X.read(new Uint8Array(bytes),{type:"array"});return X.utils.sheet_to_json(w.Sheets[w.SheetNames[0]],{header:1})},Array.from(readFileSync(path)));
+    assert.deepEqual(output[0],["地址","正規化後地址","經度","緯度"]);assert.equal(output.length,expected.length+1);
+    for(let i=0;i<expected.length;i++){assert.equal(output[i+1][0],expected[i][0]);assert.equal(output[i+1][1],expected[i][1]);assert.ok(Math.abs(output[i+1][2]-expected[i][2])<1e-10);assert.ok(Math.abs(output[i+1][3]-expected[i][3])<1e-10)}
+  }
+  await batch(Buffer.from(csv),"real-addresses.csv");
+  const workbook=await page.evaluate(async input=>{const X=await import("./vendor/xlsx.mjs");const w=X.utils.book_new();X.utils.book_append_sheet(w,X.utils.aoa_to_sheet([["地址"],...input.map(a=>[a])]),"地址");return Array.from(new Uint8Array(X.write(w,{type:"array",bookType:"xlsx"})))},expected.map(r=>r[0]));
+  await batch(Buffer.from(workbook),"real-addresses.xlsx");
+  console.log("LIVE_REAL_SAMPLE_VERIFIED "+JSON.stringify({revision:manifest.revision,cities:Object.fromEntries([...selected].map(([c,r])=>[c,r.length])),single:expected.length,csv:expected.length,excel:expected.length,syntheticCoordinates:0}));
+}finally{await browser.close()}
