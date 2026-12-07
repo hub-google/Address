@@ -24,7 +24,7 @@ def main():
         remote="Address/Raw/"+kind+"/"+row["city"]+"/"+digest[:16]+"-"+p.name
         if remote in existing:return
         if not p.is_file():
-            if any(s.get("city")==row["city"] and s.get("status") in ("imported","partial_imported") for s in data.get("selection",[])):
+            if os.environ.get("HF_BOOTSTRAP_ONLY")!="1" and any(s.get("city")==row["city"] and s.get("status") in ("imported","partial_imported") for s in data.get("selection",[])):
                 raise RuntimeError("newly accepted raw file missing: "+row["city"])
             missing.append({"city":row["city"],"path":remote});return
         with p.open("rb") as f:

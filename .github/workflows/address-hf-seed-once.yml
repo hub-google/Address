@@ -36,6 +36,8 @@ jobs:
           gh run download 47769514173 --repo "$GITHUB_REPOSITORY" --name address-db-snapshot --dir data
           python snapshot.py --published
       - name: 首次上傳完整門牌資料庫與來源報告
+        env:
+          HF_BOOTSTRAP_ONLY: "1"
         run: python hf_storage.py
       - name: 真實HF回讀驗證
         run: |
