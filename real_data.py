@@ -184,13 +184,22 @@ def process(spec,db,prefetched=None):
         result["error"]=str(e)[:500]
     return result
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--cities",nargs="+");p.add_argument("--reuse-raw",action="store_true");a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--cities",nargs="+");p.add_argument("--reuse-raw",action="store_true");p.add_argument("--extend",action="store_true");a=p.parse_args()
     ROOT.mkdir(exist_ok=True); RAW.mkdir(exist_ok=True)
     tmp=ROOT/"address.next.sqlite"; tmp.unlink(missing_ok=True)
+    prior_report=None
+    if a.extend and (ROOT/"address.sqlite").exists() and REPORT.exists():
+        prior_report=json.loads(REPORT.read_text(encoding="utf-8"))
+        with sqlite3.connect(ROOT/"address.sqlite") as old, sqlite3.connect(tmp) as new: old.backup(new)
     db=sqlite3.connect(tmp); init(db)
     catalog=json.loads(Path("sources/catalog.json").read_text(encoding="utf-8"))
     if a.cities: catalog=[x for x in catalog if x["city"] in a.cities]
-    report={"generated_at":datetime.now(timezone.utc).isoformat(),"sources":[],"cities":{},"samples":[]}
+    report={"generated_at":datetime.now(timezone.utc).isoformat(),"sources":list(prior_report["sources"]) if prior_report else [],"cities":{},"samples":[]}
+    if prior_report:
+        existing={r["city"] for r in report["sources"] if r["status"] in ("imported","partial_imported")}
+        catalog=[x for x in catalog if x["city"] not in existing]
+        selected={x["city"] for x in catalog}
+        report["sources"]=[r for r in report["sources"] if r["city"] not in selected]
     def prefetch(spec):
         if not spec.get("url"): return None
         path=RAW/(spec["city"]+".csv")
@@ -207,7 +216,10 @@ def main():
             r=process(spec,db,future.result()); report["sources"].append(r)
             print("SOURCE_RESULT "+json.dumps(r,ensure_ascii=False),flush=True)
             db.commit()
-            REPORT.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+            # Do not replace the prior complete report before the new database is ready.
+    # A requested new city must be imported, otherwise fail and retain old database.
+    if a.extend and a.cities and any(not any(r["city"]==c and r["status"] in ("imported","partial_imported") for r in report["sources"]) for c in a.cities):
+        db.close();tmp.unlink(missing_ok=True);raise SystemExit("Requested city import failed; existing database preserved")
     # The full audit below is authoritative.
     counts=dict(db.execute("SELECT city,COUNT(DISTINCT normalized) FROM address GROUP BY city"))
     report["cities"]={c:counts.get(c,0) for c in CITIES}; report["total_distinct"]=sum(counts.values())

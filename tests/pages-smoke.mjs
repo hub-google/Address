@@ -8,7 +8,7 @@ let browser;
 try{
   let manifest;
   for(let i=0;i<60;i++){try{const res=await fetch(url+"data/manifest.json",{cache:"no-store"});if(res.ok){manifest=await res.json();break}}catch{}await new Promise(r=>setTimeout(r,1000))}
-  assert.ok(manifest?.total>0,"actual site must have data");
+  assert.ok(manifest?.total>0,"actual site must have data");assert.ok(manifest.cities["臺北市"]>0,"Taipei doorplates required");
   browser=await chromium.launch({headless:true});const page=await browser.newPage({acceptDownloads:true});
   page.on("pageerror",e=>console.error("PAGE_ERROR",e.message));page.on("console",m=>{if(m.type()==="error")console.error("PAGE_CONSOLE",m.text())});
   async function batchDone(){await page.waitForFunction(()=>!document.getElementById("batch").disabled);const status=await page.locator("#batch-status").textContent();console.log("BATCH_STATUS",status);assert.ok(await page.locator("#exports").isVisible(),status);assert.match(status,/匹配 1 筆/)}
@@ -23,5 +23,6 @@ try{
   const bytes=await page.evaluate(async()=>{const XLSX=await import("./vendor/xlsx.mjs");const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([["地址"],[document.getElementById("normalized").textContent]]),"地址");return Array.from(new Uint8Array(XLSX.write(w,{type:"array",bookType:"xlsx"})))});
   await page.locator("#file").setInputFiles({name:"actual.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:Buffer.from(bytes)});await page.locator("#batch").click();await batchDone();
   const csv=page.waitForEvent("download");await page.locator("#csv").click();const csvPath=await (await csv).path();const text=readFileSync(csvPath,"utf8");assert.ok(text.includes('"地址","正規化後地址","經度","緯度"'));assert.ok(text.includes(address));assert.ok(text.includes(String(lon)));assert.ok(text.includes(String(lat)));
+  await page.locator("#address").fill("台北市信義區市府路一號四F之一");await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);assert.equal(await page.locator("#normalized").textContent(),"臺北市信義區市府路1號4樓之1");assert.equal(await page.locator("#single-status").textContent(),"已確認門牌");console.log("TAIPEI_FLOOR_BROWSER_VERIFIED");
   console.log("REAL_BROWSER_VERIFIED "+JSON.stringify({address,longitude:lon,latitude:lat,csv:text,total:manifest.total}));
 }finally{await browser?.close();server?.kill()}

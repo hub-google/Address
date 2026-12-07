@@ -35,10 +35,12 @@
     "code": "A",
     "page": "https://data.gov.tw/dataset/155472",
     "url": "https://data.taipei/api/dataset/b7c8e724-1e98-45ee-a0bd-f3840623ed97/resource/ce76ca0c-7f94-4935-ab47-1d2a41ca2abb/download",
-    "crs": null,
+    "crs": "EPSG:3826",
     "version": "2026-12-02",
     "source": "臺北市政府民政局",
-    "license": "政府資料開放授權條款第1版"
+    "license": "政府資料開放授權條款第1版",
+    "crs_basis": "政府資料標準 戶政地址 X/Y：TWD97二度分帶121度；實際CSV欄位及樣本範圍已稽核",
+    "crs_reference": "https://schema.gov.tw/lists/161"
   },
   {
     "city": "嘉義市",

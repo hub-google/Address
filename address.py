@@ -12,12 +12,12 @@ ALIASES = {c:c for c in CITIES}
 ALIASES.update({c.replace("臺","台"):c for c in CITIES})
 ALIASES.update({"北市":"臺北市","新北":"新北市","中市":"臺中市","南市":"臺南市","高市":"高雄市","桃市":"桃園市","台北":"臺北市","臺北":"臺北市"})
 CN = "零一二三四五六七八九"
-NUM = r"[零〇一二兩三四五六七八九十百千0-9]+"
+NUM = r"[零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+"
 
 def number(s):
     if s.isascii() and s.isdigit():
         return str(int(s))
-    s=s.replace("〇","零").replace("兩","二")
+    s=s.replace("〇","零").replace("兩","二").translate(str.maketrans("壹貳參肆伍陸柒捌玖拾佰仟","一二三四五六七八九十百千"))
     if not any(c in s for c in "十百千"):
         return str(int("".join(str(CN.index(c)) if c in CN else c for c in s)))
     total=0
@@ -47,7 +47,21 @@ def clean(s):
             return (CN[int(n)] if 0<int(n)<10 else n)+"段"
         return n+m[2]
     s=re.sub("("+NUM+r")(段|巷|弄|衖|號|樓|鄰)",convert,s)
-    s=re.sub(r"(\d+)號(\d+)[fF]$",r"\1號\2樓",s)
+    # Floor notation is only transformed after a door number, not within road names.
+    def floor_suffix(m):
+        try:
+            n=number(m[2])
+            sub="之"+number(m[3]) if m[3] else ""
+            return m[1]+n+"樓"+sub
+        except ValueError:
+            return m[0]
+    s=re.sub(r"(號(?:之\d+)?)(?:("+NUM+r")[fF樓])(?:[-之]("+NUM+r"))?$",floor_suffix,s)
+    def basement(m):
+        try:
+            return m[1]+"地下"+(number(m[2])+"樓" if m[2] else "室")+("之"+number(m[3]) if m[3] else "")
+        except ValueError:
+            return m[0]
+    s=re.sub(r"(號(?:之\d+)?)地下(?:室)?(?:("+NUM+r")[層樓])?(?:之("+NUM+r"))?$",basement,s)
     s=re.sub(r"(\d+)[-之](\d+)號",r"\1之\2號",s)
     return s
 
@@ -60,7 +74,7 @@ def split(s):
     return city,m[1] if m else "",m[2] if m else rest
 
 def door_and_floor(s):
-    m=re.fullmatch(r"(.+?號(?:之[0-9]+)?)(地下[0-9]+樓(?:之[0-9]+)?|[0-9]+樓(?:之[0-9]+)?(?:[0-9]+室)?)?",s)
+    m=re.fullmatch(r"(.+?號(?:之[0-9]+)?)(地下(?:[0-9]+樓|室)(?:之[0-9]+)?|[0-9]+樓(?:之[0-9]+)?(?:[0-9]+室)?)?",s)
     return (m[1],m[2] or "") if m else (s,"")
 
 SCHEMA="""
@@ -107,6 +121,7 @@ def lookup(conn, raw):
     if not rows:
         city,district,body=split(base)
         if city and district:
+            if not conn.execute("SELECT 1 FROM address WHERE city=? LIMIT 1",(city,)).fetchone(): return dict(out,status="data_unavailable")
             return out
         if city:
             rows=conn.execute(f"SELECT {cols} FROM address WHERE city=? AND body=? LIMIT 51",(city,body)).fetchall()

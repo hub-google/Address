@@ -30,8 +30,11 @@ jobs:
         with:
           node-version: '22'
       - run: pip install -r requirements.txt
-      - name: CSV 解析單元驗收
-        run: node tests/csv-parser.mjs
+      - name: CSV 及樓層地址解析單元驗收
+        run: |
+          node tests/csv-parser.mjs
+          node tests/floor-parser.mjs
+          python -m unittest discover -s tests -v
       - name: 還原已驗證的門牌資料快取
         id: dbcache
         uses: actions/cache@v4
@@ -39,14 +42,17 @@ jobs:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-db-v2-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
+          key: address-db-v3-taipei-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
+          restore-keys: |
+            address-db-v2-
       - name: 從HF還原真實資料，若未有資料則下載
         if: steps.dbcache.outputs.cache-hit != 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
         run: |
-          python hf_restore.py || python real_data.py --cities 新北市 桃園市
+          if [ ! -s data/address.sqlite ]; then python hf_restore.py || python real_data.py --cities 新北市 桃園市; fi
+          python real_data.py --extend --cities 臺北市 新北市 桃園市
       - name: 保存已驗證資料庫快取
         if: steps.dbcache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -54,7 +60,7 @@ jobs:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-db-v2-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
+          key: address-db-v3-taipei-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
       - name: 嘗試保存真實門牌至HF
         if: success()
         continue-on-error: true
