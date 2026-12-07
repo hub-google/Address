@@ -42,7 +42,7 @@ try{
   const page=await browser.newPage({acceptDownloads:true});
   await page.setViewportSize({width:1440,height:1000});
   mkdirSync("test-screenshots",{recursive:true});
-  await page.goto(site);
+  await page.goto(site);assert.deepEqual(await page.locator("#single-result dt").allTextContents(),["正規化後地址","緯度","經度"]);assert.deepEqual(await page.locator("thead th").allTextContents(),["地址","正規化後地址","緯度","經度"]);
   await page.locator('#coverage[data-ready="true"]').waitFor();assert.equal(await page.locator("#example").count(),0);
   const expected=[];
   for(const [i,row] of actual.entries()){
@@ -53,7 +53,7 @@ try{
     assert.equal(await page.locator("#normalized").textContent(),row[1]);
     assert.ok(Math.abs(Number(await page.locator("#longitude").textContent())-row[2])<1e-10);
     assert.ok(Math.abs(Number(await page.locator("#latitude").textContent())-row[3])<1e-10);
-    expected.push([raw,row[1],row[2],row[3]]);
+    expected.push([raw,row[1],row[3],row[2]]);
     if(i===0)await page.screenshot({path:"test-screenshots/01-single.png",fullPage:true});
   }
   // Check independent multi-row import paths, row order, column names and real coordinates.
@@ -65,7 +65,7 @@ try{
     assert.match(await page.locator("#batch-status").textContent(),new RegExp("匹配 "+expected.length.toLocaleString()+" 筆"));
     const dl=page.waitForEvent("download");await page.locator("#excel").click();const path=await (await dl).path();
     const output=await page.evaluate(async bytes=>{const X=await import("./vendor/xlsx.mjs");const w=X.read(new Uint8Array(bytes),{type:"array"});return X.utils.sheet_to_json(w.Sheets[w.SheetNames[0]],{header:1})},Array.from(readFileSync(path)));
-    assert.deepEqual(output[0],["地址","正規化後地址","經度","緯度"]);assert.equal(output.length,expected.length+1);
+    assert.deepEqual(output[0],["地址","正規化後地址","緯度","經度"]);assert.equal(output.length,expected.length+1);
     for(let i=0;i<expected.length;i++){assert.equal(output[i+1][0],expected[i][0]);assert.equal(output[i+1][1],expected[i][1]);assert.ok(Math.abs(output[i+1][2]-expected[i][2])<1e-10);assert.ok(Math.abs(output[i+1][3]-expected[i][3])<1e-10)}
   }
   await batch(Buffer.from(csv),"real-addresses.csv");

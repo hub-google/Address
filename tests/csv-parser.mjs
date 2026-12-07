@@ -7,5 +7,5 @@ assert.deepEqual(read('"地址"\n"'+a+'"\n"'+b+'"\n'),[a,b]);
 assert.deepEqual(read("地址\n"+a+"\n\n"+b+"\n"),[a,"",b]);
 assert.throws(()=>read("地址,其他\n"+a+",abc"),/一欄/);
 assert.deepEqual(parseCSV('"地址"\r\n"'+a+',1樓"\r\n'),[["地址"],[a+",1樓"]]);
-assert.ok(csvText([["地址","正規化後地址","經度","緯度"],[a,a,121.43269151063865,24.910543992558726]]).includes(a));
+assert.ok(csvText([["地址","正規化後地址","緯度","經度"],[a,a,24.910543992558726,121.43269151063865]]).includes(a));
 console.log("CSV_PARSE_VERIFIED");
