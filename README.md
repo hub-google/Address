@@ -1,47 +1,18 @@
-# Address
-全台地址正規化及定位，見 [PRD](PRD.md)。正式資料只接受可追溯政府門牌資料。政府座標也可能有誤差；測站資料僅用於實際資料單元測試，不進正式庫。
-## 真實資料
-`pip install -r requirements.txt`
-`python real_data.py` 下載已核對官方入口、轉換與驗收；未驗證來源/CRS 不入庫。全台22縣市來源清冊中未確認項目仍待補。報告 data/real-report.json 列實際筆數、錯誤、各縣市覆蓋、實際查詢結果。成功後 `HF_TOKEN=... python hf_storage.py` 上傳專用 HF dataset hub-google/Address（可用 HF_DATASET_REPO 指定既有 dataset），路徑 Address/Raw、Address/DB、Address/report.json。GitHub Actions 需有具該 dataset 寫入權限的 HF_TOKEN secret；不得把 token 寫進 Git。（更新排程依本文正式流程。）
-## 查詢
-`python address.py "北市信義區市府路1號"`，或 `python server.py` 開啟 http://127.0.0.1:8000。批次 `python batch.py input.csv output.jsonl`（address欄）。本機資料庫預設 data/address.sqlite。
-## 驗收
-`python -m unittest discover -s tests -v` 使用真實中央氣象署公開測站座標及郵政營業據點驗證查詢行為；precision=facility，與門牌點不同。實際門牌資料必須通過 real_data.py 匯入驗收；未完成全台覆蓋不可宣稱完成。仍需各縣市實際來源與格式確認、模糊及舊地址、正式部署。
+# Address｜台灣地址正規化與經緯度查詢
 
-## HF 還原
-設定具讀取權限的 HF_TOKEN，執行 `python hf_restore.py` 從同一個 HF commit 下載正式資料庫及報告，檢查 SQLite 與縣市筆數後原子替換本機資料庫。不會使用合成資料填補缺漏。清冊中官方連結已核對但尚未下載或 CRS 尚未確認的資料不得當作已收錄。
+正式網站： https://hub-google.github.io/Address/ 。輸入單筆台灣地址，或批次上傳 Excel／CSV，回傳「地址、正規化後地址、緯度、經度」固定四欄（WGS84）。缺少授權來源或無法確定座標時保留空白，不猜測位置。小地圖僅在有驗證的點位時顯示。有效資料收錄縣市、筆數及來源版本會在網站公布。
 
-## GitHub Pages
-網站預定固定 https://hub-google.github.io/Address/ 。`web/` 為純前端，`build_pages.py` 將 HF 還原的真實門牌庫生成 gzip 索引。只公開授權可再利用的門牌索引，原始資料留 HF。支援一欄「地址」的 Excel/CSV，輸出四欄「地址、正規化後地址、緯度、經度」。不向第三方傳送查詢地址。缺漏座標留空；資料不足或不明確不得誤配。Pages workflow 手動或指定程式更新觸發，部署前執行真實資料瀏覽器驗收，（更新排程依本文正式流程。）
+## 正式更新流程
+操作入口：GitHub Actions「01 全台門牌更新｜抓取・建庫・備份・發布」，可手動啟動、預設檢查全台；每月7日、22日台灣時間02:23執行一次（GitHub cron不能精確表達跨月固定15日間距，故採每半月兩次而不每天啟動空轉Run）。
 
-## 2026-12-07 首輪資料匯入修正
-桃園 7 碼主計行政區代碼對照；門牌明確樓層轉為原始門牌點，座標衝突仍不匹配。個別有效記錄可匯入，低於95%明確標記 partial_imported 並揭露排除數，不冒充全縣市完整覆蓋。首輪網站優先建置新北、桃園，完整22縣市仍另需資料適配。HF_TOKEN 缺失時網站建置獨立進行，不能視為HF上傳成功。
+**唯一正式儲存為私人Hugging Face Dataset**： `hub-google/Address`。已在HF設定只信任 `hub-google/Address` 的 `main` 分支GitHub Actions OIDC身分，不需要GitHub HF_TOKEN Secret，也不把既有DarkChess秘密搬進程式庫。每次Run使用短效權杖從HF讀取上一版完整DB與報告 → 官方來源優先、可授權的OpenAddresses備援 → 逐縣市驗證、座標轉WGS84、原子替換 → 回存HF DB、來源報告與本次能取得的原始檔 → 以本次HF revision發布GitHub Pages並驗證真實門牌的單筆/Excel/CSV及手機版經緯度。
 
-缺漏行政區／縣市：唯一門牌直接補全與警告，多候選單筆顯示第一筆並可切換；批次多候選保留空白座標，提示確認筆數。
+發布僅依HF已驗證版本，不依賴GitHub Cache。HF下載、解析、回存或正式站驗證失敗時應呈現紅色失敗，不將新版當成功發布；網站既有版本不受建庫失敗影響。過去在建立HF儲存前已下載但缺少的歷史原始檔會揭露缺口，不能宣稱所有歷史raw皆完整備份。來源、授權、SHA256及各縣市數量見 `data/real-report.json`。
 
-## 真實髒地址測試
-`tests/create-dirty-cases.py` 使用中華郵政官方全國營業據點，22縣市各5筆，產生110筆髒化地址。`tests/dirty-address-audit.mjs` 使用保留的修正前引擎與新版引擎比對，另以瀏覽器實際上傳及匯出Excel/CSV；保存完整案例、結果、座標差距及畫面。門牌庫沒有收錄的縣市會列失敗而非造座標。小地圖使用無金鑰相容嵌入網址，Google正式Embed API須金鑰及帳單設定；跳轉使用官方免金鑰Maps URLs。
+## 覆蓋與限制
+已查證的各縣市資料不代表全縣市門牌100%完整。宜蘭、連江仍缺可驗證合法完整批次來源，不會虛構座標或悄悄將其他地圖資料當官方開放資料。已存門牌點也不能代表樓層精確位置。網站批次匯出緯度、經度維持數值而非文字，遇多候選不自動任選座標。
 
-## 110筆前測與全台資料補齊
-第一輪獨立資料測試仍有95筆因19縣市沒有門牌而失敗，不能稱全台完成。加入各縣市增量建置、原始格式適配及來源清冊。新版網站及全台建置分開，避免未完成資料覆蓋阻擋既有服務。來源CRS未確認不匯入；部分資料會標示缺漏。驗收用中華郵政資料 SHA256 8c08ffd28284c1994c83c23a918ef42e7c57281ac44a728b11dd9de50eb15779 固定來源快照，後續需保留案例與獨立誤差。
+## 專案工具
+安裝 `pip install -r requirements.txt`。單筆 `python address.py "臺北市信義區市府路1號"`；本機啟動 `python server.py`；批次 `python batch.py input.csv output.jsonl`。本機HF還原需經授權的 `HF_TOKEN`，執行 `python hf_restore.py`。在GitHub Actions自動使用OIDC身份不需人工管理長效Token。
 
-全國行政區文字索引由 `build_admin.py` 產生，與門牌座標覆蓋無關，來源為內政部戶政司全國路名及國土測繪中心鄉鎮市區清單。測試 `tests/admin-normalization.mjs` 特別驗證座標庫為空時仍可補全真實行政區，不以測試案例建立索引。
-
-全台增量建庫成功會觸發 Pages 更新，已修正直轄市統計區代碼轉換及樓層附號來源解析。保留來源稽核結果，未確認座標系統的縣市不得直接匯入。
-
-## 官方優先、OpenAddresses 備援
-`source_selection.py` 分別解析政府資料來源與 OA 最新 GitHub source definition；`refresh_sources.py` 以縣市為單位，先政府，既有合格政府資料不被備援覆蓋，缺資料或既有 OA 才允許 OA。OA 只接受有政府上游、明確 CC BY 4.0/授權、歸屬及 CRS 的完整縣市 CSV/ZIP。下載、逐列解析、全部行政區覆蓋、95%解析率、座標範圍、筆數退化防護及 SQLite 原子替換全部通過才採用。來源、版本、SHA256及政府上游保留於報告與網站，Excel仍四欄。手動執行「全台門牌資料增量建置」可補缺，refresh_all 可重新檢查既有官方資料。（更新排程依本文正式流程。）OA無完整縣市設定或授權無法核實時保留缺口。
-
-每15天自動更新：以2026-12-07為基準日，GitHub Actions 每日台灣時間02:23檢查日期，只有相隔15天才觸發全縣市更新；其餘日期不下載或建庫。部分行政區缺資料時明列缺口，不以猜測座標補齊。單筆查無座標可另開 Google Maps 人工確認，未授權的Google搜尋結果不匯入。
-
-查詢先匹配精確門牌；找不到時使用經官方村里索引驗證的等價搜尋鍵（台/臺、號之、村里/鄰），原始門牌及座標不改寫。明確村里衝突不匹配，多座標保留歧義。多門牌必須逐個取得真實座標且距首筆不超過50公尺才輸出首筆座標，否則留空；單筆提示規則，Excel仍四欄。
-
-## 資料備份與來源查詢修正
-全台每次建庫直接從HF還原上一版；OA 目錄查詢使用 Actions GitHub token，避免匿名 API 額度耗盡，不將 token 傳給原始資料站。HF 備份須驗證每個原始檔的 SHA256 或既有內容識別路徑；DB 備份成功但原始檔不齊時單獨揭露，不能標記完整備份。宜蘭 OA 現有12個鄉鎮市 ESRI 設定未載明再散布授權，連江目前未見 OA 縣市目錄；均不把可查詢地圖當作合法開放整庫。
-
-新竹縣及雲林原始門牌欄位出現 `I-`（實際建庫 #5 診斷），來源專用解析器僅接受明確主號、附號和空白／明確樓層，不把其他未知後綴臆測為門牌。新竹縣重新匯入仍須通過原品質門檻及行政區覆蓋檢查，並接受獨立真實地址驗收。高雄 #5 已由 OA 匯入766,571個不同門牌，38區均有資料；全台建庫19縣市共5,550,815筆，非全台完整門牌數。宜蘭開放建議 https://data.gov.tw/suggests/136734 ，縣政府仍有門牌位置資料申請及收費規定；連江 https://data.gov.tw/suggests/136996 仍需確認合法批次來源，查詢地圖不等於開放資料。
-
-## 正式一鍵資料流程（HF唯一正式資料庫）
-Actions「01 全台門牌更新｜抓取・建庫・備份・發布」手動或每15天執行；每日台灣時間02:23只檢查更新日期，不在其他日期抓取資料。預設全台更新。從HF還原正式SQLite與報告→政府優先及OA備援→解析及品質驗證→上傳新SQLite、報告、當次接受的原始檔至HF→以本次HF commit版本下載並建置網站→實際網站驗收。HF_TOKEN未設定或HF上傳失敗即停止，不發布新版，不使用GitHub Cache或定期SQLite Artifact備份。舊網站保持可用。
-首次HF尚無資料時，手動勾選 initialize_hf，僅一次嘗試移轉既有快照，並全量下載補齊原始資料。HF之後已有正式DB及報告便一律從HF還原，不依賴舊快照。歷史原始資料缺口明列，不宣稱已完整備份；當次新採用原始檔缺失或雜湊錯誤則拒絕上傳。02網站流程手動發布時同樣只讀HF。
-座標使用WGS84完整數字（緯度先於經度），Excel固定四欄，未確認座標留空或顯示破折號。真實抽樣日誌列每縣市實際門牌與座標，保存手機及桌機操作畫面。
+`python -m unittest discover -s tests -v` 做單元測試；上線流程 `tests/pages-smoke.mjs`、`tests/live-real-samples.mjs` 與 `tests/dirty-address-audit.mjs` 在真實站驗證並保存截圖。抽樣取自網站實際門牌，另有110筆中華郵政獨立髒地址案例，兩者應分開理解，不能把已收錄抽樣通過率當全台成功率。完整需求見 `PRD.md`。

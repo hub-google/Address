@@ -33,10 +33,17 @@ jobs:
           node tests/floor-parser.mjs
           node tests/address-alias.mjs
           python -m unittest discover -s tests -v
+      - name: 透過GitHub短效身分換取HF專用Token
+        env:
+          HF_OIDC_RESOURCE: datasets/hub-google/Address
+        run: |
+          set -euo pipefail
+          TOKEN="$(env -u HF_TOKEN hf auth token)"
+          test -n "$TOKEN"
+          echo "::add-mask::$TOKEN"
+          printf 'HF_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
       - name: 從HF還原本次已保存的正式版本
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
           HF_REVISION: ${{ inputs.hf_revision }}
         run: python hf_restore.py
       - name: 核對SQLite及已發布資料覆蓋
