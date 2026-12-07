@@ -23,7 +23,7 @@ function renderSingle(){
     $("candidates").append(b);
   }
   const map=$("map"),panel=$("map-panel"),frame=$("mini-map");
-  map.hidden=panel.hidden=!validPoint; const fallback=$("map-fallback");if(fallback){fallback.hidden=validPoint;fallback.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(single.address||$("address").value)}
+  map.hidden=panel.hidden=!validPoint; const fallback=$("map-fallback");if(fallback){const known=single.address||$("address").value;const official=known.startsWith("宜蘭縣")?"https://lifemap.e-land.gov.tw/yimap/":known.startsWith("連江縣")?"https://map.matsu-land.gov.tw/gis/":null;fallback.hidden=validPoint;fallback.href=official||"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(known);fallback.textContent=official?"至縣府門牌圖台人工核對（不代表已取得座標）":"在 Google Maps 查詢地址（人工確認）"}
   if(validPoint){
     const point=single.latitude+","+single.longitude;
     map.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(point);

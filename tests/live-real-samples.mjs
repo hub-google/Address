@@ -91,6 +91,8 @@ try{
     await page.locator("#address").fill("宜蘭縣宜蘭市中山路1號");await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);
     assert.equal(await page.locator("#latitude").textContent(),"—");assert.equal(await page.locator("#longitude").textContent(),"—");
     assert.ok(await page.locator("#map-fallback").isVisible());assert.ok(!(await page.locator("#map-panel").isVisible()));
+    assert.match(await page.locator("#map-fallback").getAttribute("href"),/^https:\/\/lifemap\.e-land\.gov\.tw\//);
+    assert.match(await page.locator("#map-fallback").textContent(),/人工核對/);
     await page.screenshot({path:"test-screenshots/07-unavailable.png",fullPage:true});
   }
   console.log("LIVE_REAL_SAMPLE_VERIFIED "+JSON.stringify({revision:manifest.revision,cities:Object.fromEntries([...selected].map(([c,r])=>[c,r.length])),single:expected.length,csv:expected.length,excel:expected.length,syntheticCoordinates:0}));
