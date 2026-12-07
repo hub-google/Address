@@ -7,3 +7,6 @@
 `python address.py "北市信義區市府路1號"`，或 `python server.py` 開啟 http://127.0.0.1:8000。批次 `python batch.py input.csv output.jsonl`（address欄）。本機資料庫預設 data/address.sqlite。
 ## 驗收
 `python -m unittest discover -s tests -v` 使用真實中央氣象署公開測站座標及郵政營業據點驗證查詢行為；precision=facility，與門牌點不同。實際門牌資料必須通過 real_data.py 匯入驗收；未完成全台覆蓋不可宣稱完成。仍需各縣市實際來源與格式確認、模糊及舊地址、正式部署。
+
+## HF 還原
+設定具讀取權限的 HF_TOKEN，執行 `python hf_restore.py` 從同一個 HF commit 下載正式資料庫及報告，檢查 SQLite 與縣市筆數後原子替換本機資料庫。不會使用合成資料填補缺漏。清冊中官方連結已核對但尚未下載或 CRS 尚未確認的資料不得當作已收錄。

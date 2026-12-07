@@ -53,22 +53,61 @@
   {
     "city": "臺南市",
     "page": "https://data.gov.tw/dataset/120044",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "official_link_verified_download_pending",
+    "license": "政府資料開放授權條款第1版",
+    "url": "https://data.tainan.gov.tw/File/ResourceCsvDownload/af44f904-2f4c-49b2-aaf8-1a64dce09bd4",
+    "code": "D",
+    "source": "臺南市政府",
+    "version": "2025",
+    "crs": null,
+    "declared_crs": "TWD97",
+    "note": "地址行政區代碼與座標欄位需驗證"
   },
   {
     "city": "高雄市",
     "page": "https://data.gov.tw/dataset/177859",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "official_link_verified_download_pending",
+    "license": "政府資料開放授權條款第1版",
+    "url": "https://data.kcg.gov.tw/File/directDownload/dd664f27-ddce-4721-88ef-3ece67308d77",
+    "code": "E",
+    "source": "高雄市政府民政局",
+    "version": "2026-06",
+    "crs": "EPSG:3826"
   },
   {
     "city": "新竹市",
     "page": "https://data.gov.tw/dataset/157547",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "multi_file_adapter_pending",
+    "license": "政府資料開放授權條款第1版",
+    "code": "O",
+    "source": "新竹市政府民政處",
+    "version": "2026-06-23",
+    "crs": null,
+    "resources": [
+      {
+        "district": "香山區",
+        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/0a1a3db3-ddab-4868-9191-29c2bf5ad28b.csv"
+      },
+      {
+        "district": "北區",
+        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/3f6843a3-1dda-4690-82e2-3a613d0433d9.csv"
+      },
+      {
+        "district": "東區",
+        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/7b0186f0-6bad-45db-8ddf-dfaa97a942da.csv"
+      }
+    ]
   },
   {
     "city": "苗栗縣",
     "page": "https://data.gov.tw/dataset/178083",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "official_link_verified_download_pending",
+    "license": "政府資料開放授權條款第1版",
+    "url": "https://webws.miaoli.gov.tw/Download.ashx?icon=.csv&n=MTE15bm05LiK5Y2K5bm05bqm6IuX5qCX57ij6ZaA54mM6bue5L2N57at6K2357O757Wx6ZaA54mM5bqn5qiZ6LOH5paZLmNzdg%3D%3D&u=LzAwMS9VcGxvYWQvb3BlbmRhdGEvMjEzNy80MzI2OTU0MC03NzM5LTRmZDUtYTA0Ni1mZGQ5MTcwY2RkMmIuY3N2",
+    "code": "K",
+    "source": "苗栗縣政府",
+    "version": "2026-06-30",
+    "crs": null
   },
   {
     "city": "雲林縣",
@@ -78,31 +117,68 @@
   {
     "city": "嘉義縣",
     "page": "https://data.gov.tw/dataset/172873",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "official_link_verified_download_pending",
+    "license": "政府資料開放授權條款第1版",
+    "url": "https://ws-tm.cyhg.gov.tw/001/Upload/0/relfile/0/0/692ca166-b63f-4e9a-b2ce-9a643c48f2e6.csv",
+    "code": "Q",
+    "source": "嘉義縣政府",
+    "version": "2026-03-27",
+    "crs": null
   },
   {
     "city": "屏東縣",
     "page": "https://data.gov.tw/dataset/170847",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "official_link_verified_download_pending",
+    "license": "政府資料開放授權條款第1版",
+    "url": "https://www-ws.pthg.gov.tw/Upload/2015pthg/0/relfile/0/0/f8e414e9-e224-41af-9178-c40890489764.csv",
+    "code": "T",
+    "source": "屏東縣政府",
+    "version": "2026-09-14",
+    "crs": null
   },
   {
     "city": "花蓮縣",
     "page": "https://data.gov.tw/dataset/175221",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "official_link_verified_download_pending",
+    "license": "政府資料開放授權條款第1版",
+    "url": "https://ws.hl.gov.tw/Download.ashx?n=YmM3YzQzNDctOTEzOC00MDUxLWJlOGQtZmVhNmM5ZjViMWU4LmNzdg%3D%3D&u=LzAwMS9VcGxvYWQvNTE4L3JlbGZpbGUvMjI2MzYvMTk2NDg2LzEwZGY4Mzc5LTBkYmUtNGQwNy05Nzc5LTk4NzA4YTM5NWZjNy5jc3Y%3D",
+    "code": "U",
+    "source": "花蓮縣政府",
+    "version": "2026-06-16",
+    "crs": null
   },
   {
     "city": "澎湖縣",
     "page": "https://data.gov.tw/dataset/170852",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "official_link_verified_download_pending",
+    "license": "政府資料開放授權條款第1版",
+    "url": "https://opendata.penghu.gov.tw/dataset/302f94b3-89f9-4877-969a-bd931df82cb3/resource/c52c06b9-024f-4442-92ee-acc7b1ed5b4c/download/u600000-03-2024-09-26-1727342410.csv",
+    "code": "X",
+    "source": "澎湖縣政府",
+    "version": "2024-09-26",
+    "crs": null
   },
   {
     "city": "金門縣",
     "page": "https://data.gov.tw/dataset/171571",
-    "status": "candidate_requires_metadata_and_download_verification"
+    "status": "official_link_verified_download_pending",
+    "license": "政府資料開放授權條款第1版",
+    "url": "https://ws.kinmen.gov.tw/001/Upload/0/relfile/0/0/aa363159-f5a2-44b1-aa05-8bcc834e63fe.csv",
+    "code": "W",
+    "source": "金門縣民政處",
+    "version": "metadata-date-unverified",
+    "crs": null
   },
   {
     "city": "基隆市",
-    "status": "not_verified"
+    "status": "source_link_verified_license_pending",
+    "license": "公開；再散布授權待確認",
+    "page": "https://www.klcg.gov.tw/tw/civil/2209-292163.html",
+    "url": "https://www.klcg.gov.tw/wSite/public/Attachment/00810/f1792575159701.csv",
+    "code": "C",
+    "source": "基隆市政府民政處",
+    "version": "2026-10",
+    "crs": null
   },
   {
     "city": "新竹縣",
