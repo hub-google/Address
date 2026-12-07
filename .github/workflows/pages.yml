@@ -20,10 +20,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: 啟用 GitHub Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -48,6 +44,12 @@ jobs:
           npm install --no-save playwright@1.51.1
           npx playwright install --with-deps chromium
           node tests/pages-smoke.mjs
+      - name: 保存網站驗收資料
+        uses: actions/upload-artifact@v4
+        with:
+          name: validated-address-site
+          path: _site
+          retention-days: 3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
@@ -58,6 +60,19 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: 確認 GitHub Pages 已啟用
+        uses: actions/configure-pages@v5
       - name: 發布網站
         id: deployment
         uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 正式網站真實資料驗收
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          npm install --no-save playwright@1.51.1
+          npx playwright install --with-deps chromium
+          node tests/pages-smoke.mjs

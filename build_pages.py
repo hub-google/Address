@@ -37,7 +37,10 @@ def build(db_path,report_path,site):
             if a!=prev:counts[city]+=1;prev=a
             k=bucket(body);buckets.add(k)
             write(k,json.dumps([body,a,lon,lat,source_index[item]],ensure_ascii=False,separators=(",",":")))
-            if example is None:example=a
+            if example is None:
+                # The demo must have exactly one distinct licensed coordinate.
+                n=conn.execute("SELECT COUNT(*) FROM (SELECT DISTINCT longitude,latitude FROM address WHERE normalized=? AND precision='doorplate')",(a,)).fetchone()[0]
+                if n==1:example=a
     finally:
         for f in handles.values():f.close()
         conn.close()
@@ -50,7 +53,7 @@ def build(db_path,report_path,site):
             out.write("]")
     shutil.rmtree(temp)
     total=sum(counts.values())
-    if not total:raise ValueError("No licensed verified doorplates; refusing empty deployment")
+    if not total or not example:raise ValueError("No licensed verified doorplates; refusing empty deployment")
     manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),example=example,generated_at=report["generated_at"])
     (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
