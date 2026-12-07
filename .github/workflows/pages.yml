@@ -11,7 +11,6 @@ on:
       - "web/**"
       - "build_pages.py"
       - "build_admin.py"
-      - "tests/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:

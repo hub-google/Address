@@ -149,6 +149,30 @@ def choose(spec,old,prior_count,metadata,full=False):
         r=import_files(candidate,files,folder,prior_count);r["attempts"]=attempts;return r
     except Exception as e:attempts.append({"source_kind":"openaddresses","error":str(e)[:2000]})
     return {"city":city,"status":"retained_backup" if prior_count and old and old.get("status") in GOOD else "unavailable","attempts":attempts}
+def district_regressions(db,city):
+    """Compare canonical district counts, not legacy truncated district keys."""
+    previous=dict(db.execute(
+        "SELECT district,COUNT(DISTINCT normalized) FROM address WHERE city=? GROUP BY district",(city,)))
+    incoming=dict(db.execute(
+        "SELECT district,COUNT(DISTINCT normalized) FROM county.address GROUP BY district"))
+    canonical={}
+    for old,n in previous.items():
+        name=old
+        if old not in incoming and old and not old.endswith(("區","鎮","鄉","市")):
+            possible=[x for x in incoming if x.startswith(old) and x.endswith(("區","鎮","鄉","市"))]
+            if len(possible)==1:
+                exact=possible[0];prefix=city+exact
+                # Require every stored full address to prove the longer canonical district.
+                mismatch=db.execute(
+                    "SELECT 1 FROM address WHERE city=? AND district=? "
+                    "AND substr(normalized,1,?)!=? LIMIT 1",
+                    (city,old,len(prefix),prefix)).fetchone()
+                if not mismatch:name=exact
+        canonical[name]=canonical.get(name,0)+n
+    return {d:{"previous":n,"candidate":incoming.get(d,0)}
+            for d,n in canonical.items()
+            if (n>=100 and incoming.get(d,0)<n*.90) or (n>0 and not incoming.get(d,0))}
+
 def main():
     p=argparse.ArgumentParser();p.add_argument("--refresh-all",action="store_true");p.add_argument("--cities",nargs="+");a=p.parse_args()
     ROOT.mkdir(exist_ok=True)
@@ -174,9 +198,7 @@ def main():
             if r["status"] in GOOD:
                 path=r.pop("county_db")
                 db.execute("ATTACH DATABASE ? AS county",(path,))
-                previous_by_district=dict(db.execute("SELECT district,COUNT(DISTINCT normalized) FROM address WHERE city=? GROUP BY district",(city,)))
-                candidate_by_district=dict(db.execute("SELECT district,COUNT(DISTINCT normalized) FROM county.address GROUP BY district"))
-                losses={d:{"previous":n,"candidate":candidate_by_district.get(d,0)} for d,n in previous_by_district.items() if (n>=100 and candidate_by_district.get(d,0)<n*.90) or (n>0 and not candidate_by_district.get(d,0))}
+                losses=district_regressions(db,city)
                 if losses:
                     db.execute("DETACH DATABASE county")
                     Path(path).unlink(missing_ok=True)
