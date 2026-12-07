@@ -42,8 +42,10 @@ jobs:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-db-v3-taipei-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
+          key: address-publish-v4-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
           restore-keys: |
+            address-nationwide-
+            address-db-v3-taipei-
             address-db-v2-
       - name: 從HF還原真實資料，若未有資料則下載
         if: steps.dbcache.outputs.cache-hit != 'true'
@@ -60,7 +62,7 @@ jobs:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-db-v3-taipei-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
+          key: address-publish-v4-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
       - name: 嘗試保存真實門牌至HF
         if: success()
         continue-on-error: true
@@ -106,6 +108,15 @@ jobs:
           name: dirty-address-110-evidence
           path: test-evidence/
           retention-days: 14
+      - name: 保存四欄正式輸出檔（不含稽核報告）
+        uses: actions/upload-artifact@v4
+        with:
+          name: four-column-browser-output
+          path: |
+            test-evidence/browser-output.xlsx
+            test-evidence/browser-output.csv
+          retention-days: 14
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
@@ -125,6 +136,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: 還原已驗證建置索引
+        uses: actions/download-artifact@v4
+        with:
+          name: address-site-build
+          path: _site
+      - name: 還原原始110筆案例
+        uses: actions/download-artifact@v4
+        with:
+          name: dirty-address-110-evidence
+          path: test-evidence
       - name: 正式網站真實資料驗收
         env:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
@@ -132,3 +153,20 @@ jobs:
           npm install --no-save playwright@1.51.1
           npx playwright install --with-deps chromium
           node tests/pages-smoke.mjs
+          node tests/dirty-address-audit.mjs
+      - name: 正式網站下載的四欄Excel與CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-four-column-output
+          path: |
+            test-evidence/browser-output.xlsx
+            test-evidence/browser-output.csv
+          if-no-files-found: error
+          retention-days: 14
+      - name: 正式網站驗收截圖與完整報告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-110-evidence
+          path: test-evidence/
+          retention-days: 14

@@ -24,27 +24,27 @@ const table=[headers,...records.map(r=>[r.id,r.city,r.facility,r.kind,r.raw,r.ex
 const book=X.utils.book_new();X.utils.book_append_sheet(book,X.utils.aoa_to_sheet(table),"110筆測試結果");X.utils.book_append_sheet(book,X.utils.aoa_to_sheet([["地址"],...cases.map(c=>[c.raw])]),"測試輸入");writeFileSync(root+"/110-cases-results.xlsx",Buffer.from(X.write(book,{type:"array",bookType:"xlsx"})));
 const input=[["地址"],...cases.map(c=>[c.raw])];writeFileSync(root+"/110-input.csv",current.csvText(input));
 const inputBook=X.utils.book_new();X.utils.book_append_sheet(inputBook,X.utils.aoa_to_sheet(input),"地址");writeFileSync(root+"/110-input.xlsx",Buffer.from(X.write(inputBook,{type:"array",bookType:"xlsx"})));
-const server=spawn("python",["-m","http.server","8766","--bind","127.0.0.1","--directory","_site"],{stdio:"ignore"});let browser;
-const summary={total:cases.length,cities:22,before:{},after:{}};
+const server=process.env.SITE_URL?null:spawn("python",["-m","http.server","8766","--bind","127.0.0.1","--directory","_site"],{stdio:"ignore"});let browser;const site=process.env.SITE_URL||"http://127.0.0.1:8766/";
+const summary={site,total:cases.length,cities:22,before:{},after:{}};
 for(const key of ["before","after"])for(const row of records)summary[key][row[key].reason]=(summary[key][row[key].reason]||0)+1;
 writeFileSync(root+"/summary.json",JSON.stringify(summary,null,2));writeFileSync(root+"/results.json",JSON.stringify(records,null,2));
 try{
- for(let i=0;i<60;i++){try{if((await fetch("http://127.0.0.1:8766/")).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ for(let i=0;i<60;i++){try{if((await fetch(site)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch({headless:true});const page=await browser.newPage({acceptDownloads:true,viewport:{width:1440,height:1000}});
  page.on("pageerror",e=>console.error("AUDIT_PAGE_ERROR",e.message));page.on("console",m=>{if(m.type()==="error")console.error("AUDIT_PAGE_CONSOLE",m.text())});
- await page.goto("http://127.0.0.1:8766/");await page.locator('#coverage[data-ready="true"]').waitFor();
+ await page.goto(site);await page.locator('#coverage[data-ready="true"]').waitFor();
  // Inspect real browser results for every row, not just direct engine calls.
  for(const ext of ["csv","xlsx"]){
   await page.locator("#file").setInputFiles(root+"/110-input."+ext);await page.locator("#batch").click();await page.waitForFunction(()=>!document.getElementById("batch").disabled,null,{timeout:120000});
   assert.ok(await page.locator("#exports").isVisible(),await page.locator("#batch-status").textContent());
   await page.screenshot({path:root+"/batch-"+ext+"-before-download.png",fullPage:true});
   console.log("BATCH_110_READY",ext,await page.locator("#batch-status").textContent());
-  const [d]=await Promise.all([page.waitForEvent("download",{timeout:120000}),page.locator(ext==="csv"?"csv":"excel").click()]);await d.saveAs(root+"/browser-output."+ext);
+  const [d]=await Promise.all([page.waitForEvent("download",{timeout:120000}),page.locator(ext==="csv"?"#csv":"#excel").click()]);await d.saveAs(root+"/browser-output."+ext);
   const actual=ext==="csv"?current.parseCSV(readFileSync(root+"/browser-output.csv","utf8")):X.utils.sheet_to_json(X.read(readFileSync(root+"/browser-output.xlsx"),{type:"buffer"}).Sheets["地址"],{header:1,defval:""});
-  assert.deepEqual(actual[0],["地址","正規化後地址","緯度","經度"]);assert.equal(actual.length,111);
+  assert.deepEqual(actual[0],["地址","正規化後地址","緯度","經度"]);assert.equal(actual.length,111);assert.ok(actual.every(row=>row.length===4),"Every output row must have exactly four columns");if(ext==="xlsx"){const wb=X.read(readFileSync(root+"/browser-output.xlsx"),{type:"buffer"});assert.deepEqual(wb.SheetNames,["地址"]);assert.equal(X.utils.decode_range(wb.Sheets["地址"]["!ref"]).e.c,3);}
   let differences=0;
   for(let i=0;i<records.length;i++){const a=actual[i+1],r=records[i].after;const ambiguous=r.status==="ambiguous";const normalized=ambiguous?current.prepare(records[i].raw,manifest).normalized:r.address;const lat=ambiguous?null:r.lat,lon=ambiguous?null:r.lon;if(a[0]!==records[i].raw||a[1]!==normalized||!(lat==null?a[2]===""||a[2]==null:Math.abs(Number(a[2])-lat)<1e-9)||!(lon==null?a[3]===""||a[3]==null:Math.abs(Number(a[3])-lon)<1e-9))differences++}
-  summary[ext]={rows:actual.length-1,engineOutputDifferences:differences,status:await page.locator("#batch-status").textContent()};
+  summary[ext]={headers:actual[0],columns:4,rows:actual.length-1,engineOutputDifferences:differences,status:await page.locator("#batch-status").textContent()};
   await page.screenshot({path:root+"/batch-"+ext+".png",fullPage:true});assert.equal(differences,0);
  }
  const sample=records.find(r=>r.after.lat!=null&&r.after.lon!=null&&r.after.status!=="ambiguous");
@@ -60,5 +60,5 @@ try{
  summary.map.frameUrl=mapFrame?.url()||null;
  await page.screenshot({path:root+"/single-map.png",fullPage:true});
 }finally{
- await browser?.close();server.kill();writeFileSync(root+"/summary.json",JSON.stringify(summary,null,2));writeFileSync(root+"/results.json",JSON.stringify(records,null,2));console.log("DIRTY_ADDRESS_AUDIT "+JSON.stringify(summary));
+ await browser?.close();server?.kill();writeFileSync(root+"/summary.json",JSON.stringify(summary,null,2));writeFileSync(root+"/results.json",JSON.stringify(records,null,2));console.log("DIRTY_ADDRESS_AUDIT "+JSON.stringify(summary));
 }
