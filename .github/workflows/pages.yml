@@ -1,0 +1,63 @@
+name: 地址工具｜真實資料建置與網站發布
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'web/**'
+      - 'build_pages.py'
+      - 'tests/pages-smoke.mjs'
+      - '.github/workflows/pages.yml'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: address-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: 啟用 GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt
+      - name: 從HF還原真實資料，若未有資料則下載
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+        run: |
+          python hf_restore.py || python real_data.py
+      - name: 產生網站門牌索引
+        run: python build_pages.py
+      - name: 安裝固定版本Excel解析元件
+        run: |
+          mkdir -p _site/vendor
+          curl --fail --location --retry 3 https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js -o _site/vendor/xlsx.full.min.js
+      - name: 真實門牌單筆、Excel、CSV 瀏覽器驗收
+        run: |
+          npm install --no-save playwright@1.51.1
+          npx playwright install --with-deps chromium
+          node tests/pages-smoke.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 發布網站
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,60 @@
+"""Export verified doorplate rows into bounded browser-readable gzip shards."""
+import argparse, gzip, hashlib, json, shutil, sqlite3
+from collections import defaultdict
+from pathlib import Path
+from address import CITIES
+def bucket(body):
+    h=2166136261
+    for b in body.encode("utf-8"):
+        h=((h^b)*16777619)&0xffffffff
+    return f"{h&4095:03x}"
+def build(db_path,report_path,site):
+    site=Path(site);shutil.copytree("web",site,dirs_exist_ok=True)
+    report=json.loads(Path(report_path).read_text(encoding="utf-8"))
+    revision=hashlib.sha256(Path(report_path).read_bytes()).hexdigest()[:16]
+    target=site/"data"/revision;target.mkdir(parents=True,exist_ok=True)
+    eligible={s["source"]["page"] for s in report["sources"] if s["status"]=="imported" and s["source"].get("license","").startswith("政府資料開放授權條款")}
+    conn=sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro",uri=True)
+    if conn.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise ValueError("corrupt database")
+    counts={c:0 for c in CITIES};sources=[];source_index={};buckets=set();example=None
+    # Stream to disk with a small open-file cache; avoid holding all Taiwan addresses in RAM.
+    import functools
+    temp=target.parent/"temp";temp.mkdir(exist_ok=True)
+    from collections import OrderedDict
+    handles=OrderedDict()
+    def write(k,line):
+        if k not in handles:
+            if len(handles)>=64: handles.popitem(last=False)[1].close()
+            handles[k]=(temp/k).open("a",encoding="utf-8")
+        handles.move_to_end(k);handles[k].write(line+"\n")
+    try:
+        prev=None
+        for a,city,body,lon,lat,source,url,version in conn.execute("SELECT normalized,city,body,longitude,latitude,source,source_url,version FROM address WHERE precision='doorplate' ORDER BY normalized,longitude,latitude"):
+            if url not in eligible:continue
+            item=(source,url,version)
+            if item not in source_index:
+                source_index[item]=len(sources);sources.append(dict(name=source,url=url,version=version))
+            if a!=prev:counts[city]+=1;prev=a
+            k=bucket(body);buckets.add(k)
+            write(k,json.dumps([body,a,lon,lat,source_index[item]],ensure_ascii=False,separators=(",",":")))
+            if example is None:example=a
+    finally:
+        for f in handles.values():f.close()
+        conn.close()
+    for k in sorted(buckets):
+        with gzip.open(target/(k+".json.gz"),"wt",encoding="utf-8",compresslevel=6) as out,(temp/k).open(encoding="utf-8") as f:
+            out.write("[");first=True
+            for line in f:
+                if not first:out.write(",")
+                out.write(line.rstrip("\n"));first=False
+            out.write("]")
+    shutil.rmtree(temp)
+    total=sum(counts.values())
+    if not total:raise ValueError("No licensed verified doorplates; refusing empty deployment")
+    manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),example=example,generated_at=report["generated_at"])
+    (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+    size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
+    if size>900*1024**2:raise ValueError("Pages size limit; requires finer external data storage")
+    print("PAGES_DATA "+json.dumps({"total":total,"cities":counts,"bytes":size,"example":example},ensure_ascii=False),flush=True)
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("--db",default="data/address.sqlite");p.add_argument("--report",default="data/real-report.json");p.add_argument("--site",default="_site");a=p.parse_args();build(a.db,a.report,a.site)

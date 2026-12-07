@@ -10,3 +10,6 @@
 
 ## HF 還原
 設定具讀取權限的 HF_TOKEN，執行 `python hf_restore.py` 從同一個 HF commit 下載正式資料庫及報告，檢查 SQLite 與縣市筆數後原子替換本機資料庫。不會使用合成資料填補缺漏。清冊中官方連結已核對但尚未下載或 CRS 尚未確認的資料不得當作已收錄。
+
+## GitHub Pages
+網站預定固定 https://hub-google.github.io/Address/ 。`web/` 為純前端，`build_pages.py` 將 HF 還原的真實門牌庫生成 gzip 索引。只公開授權可再利用的門牌索引，原始資料留 HF。支援一欄「地址」的 Excel/CSV，輸出四欄「地址、正規化後地址、經度、緯度」。不向第三方傳送查詢地址。缺漏座標留空；資料不足或不明確不得誤配。Pages workflow 手動或指定程式更新觸發，部署前執行真實資料瀏覽器驗收，無 CRON。
