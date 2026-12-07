@@ -54,7 +54,9 @@ def city_row(row,spec,m,transform):
     lon,lat=transform(float(x),float(y))
     if not(math.isfinite(lon) and math.isfinite(lat) and 117<=lon<=123 and 20<=lat<=27):raise ValueError("invalid coordinate")
     b=BOUNDS.get(city)
-    if b and not(b[0]<=lon<=b[1] and b[2]<=lat<=b[3]):raise ValueError("coordinate outside county envelope")
+    # Wuqiu is an offshore township of Kinmen, outside the main island envelope.
+    offshore=city=="金門縣" and district=="烏坵鄉" and 119.35<=lon<=119.65 and 24.85<=lat<=25.15
+    if b and not(b[0]<=lon<=b[1] and b[2]<=lat<=b[3]) and not offshore:raise ValueError("coordinate outside county envelope")
     return addr,lat,lon
 def import_files(spec,files,folder,prior_count):
     from collections import Counter
@@ -63,6 +65,9 @@ def import_files(spec,files,folder,prior_count):
     n=ok=0;errors=Counter();districts=set();per_file=[]
     try:
         if not spec.get("crs"):raise ValueError("coordinate CRS not established")
+        if spec.get("source_kind")=="openaddresses":
+            if spec.get("license")!="CC BY 4.0" or not all(spec.get(k) for k in ("upstream_page","attribution","license_url")):raise ValueError("OA provenance/license incomplete")
+        elif not spec.get("license","").startswith("政府資料開放授權條款"):raise ValueError("government redistribution license not established")
         m=district_map(spec);known=set(m.values())
         t=Transformer.from_crs(spec["crs"],"EPSG:4326",always_xy=True).transform
         # Source identifier changes with content, not with arbitrary download timestamps.
@@ -101,13 +106,15 @@ def choose(spec,old,prior_count,metadata,full=False):
     if not full and old and old.get("status")=="imported" and prior_count and old_kind=="government":
         return {"city":city,"status":"retained_official","reason":"incremental: existing government dataset"}
     attempts=[]
-    try:
-        files=official_files(spec,metadata,folder)
-        # For official files with explicit WGS84 columns, use their declared degree format.
-        candidate=dict(spec,source_kind="government")
-        r=import_files(candidate,files,folder,prior_count)
-        r["attempts"]=attempts;return r
-    except Exception as e:attempts.append({"source_kind":"government","error":str(e)[:2000]})
+    from source_selection import official_candidates
+    alternate=any(x.get("alternatives") for x in official_candidates(spec,metadata))
+    for prefer in ([False,True] if alternate else [False]):
+        try:
+            files=official_files(spec,metadata,folder,prefer_alternate=prefer)
+            candidate=dict(spec,source_kind="government")
+            r=import_files(candidate,files,folder,prior_count)
+            r["attempts"]=attempts;return r
+        except Exception as e:attempts.append({"source_kind":"government","alternate_format":prefer,"error":str(e)[:2000]})
     # A temporary government outage cannot justify overwriting previously verified official data.
     if old and old.get("status") in GOOD and prior_count and old_kind=="government":
         return {"city":city,"status":"retained_official","attempts":attempts}

@@ -68,14 +68,16 @@ def resolve_index(spec,path):
     if not candidates:raise ValueError("no dated official resources in index")
     newest=max(x[0] for x in candidates)
     return [{"url":u,"label":l,"official_index":info} for date,u,l in candidates if date==newest]
-def official_files(spec,metadata,folder):
+def official_files(spec,metadata,folder,prefer_alternate=False):
     resources=resolve_index(spec,folder/"index.csv") if spec.get("index") else official_candidates(spec,metadata)
     if not resources:raise ValueError("no published official bulk resource")
     files=[]
     for i,res in enumerate(resources):
         errors=[]
         p=folder/f"official-{i}.payload"
-        for url in [res["url"],*res.get("alternatives",[])]:
+        urls=[res["url"],*res.get("alternatives",[])]
+        if prefer_alternate and len(urls)>1:urls=urls[1:]+urls[:1]
+        for url in urls:
             if not official_host(url) and not(res.get("official_index") and urlparse(url).hostname=="drive.google.com"):
                 errors.append("not linked by approved government source: "+url);continue
             try:
@@ -91,7 +93,12 @@ def oa_config(city):
     code=OA_CODES[city];path=f"sources/tw/{code}/regionwide.json"
     r=requests.get(OA_ROOT+path,timeout=(10,30))
     if r.status_code==404:
-        raise ValueError("no complete-county OA source; partial/unlicensed sources not automatically substituted")
+        # Inspect the county directory even when there is no regionwide file.
+        directory=requests.get("https://api.github.com/repos/openaddresses/openaddresses/contents/sources/tw/"+code,timeout=(10,30))
+        if directory.status_code==404:raise ValueError("OA has no county source directory")
+        directory.raise_for_status()
+        names=[x["name"] for x in directory.json() if x.get("name","").endswith(".json")]
+        raise ValueError("OA has no licensed complete-county CSV source; district/other definitions: "+",".join(names))
     r.raise_for_status();obj=r.json()
     layers=obj.get("layers",{}).get("addresses",[])
     accepted=[]

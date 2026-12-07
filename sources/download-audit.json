@@ -92,15 +92,24 @@
     "resources": [
       {
         "district": "香山區",
-        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/0a1a3db3-ddab-4868-9191-29c2bf5ad28b.csv"
+        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/0a1a3db3-ddab-4868-9191-29c2bf5ad28b.csv",
+        "alternatives": [
+          "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/0a1a3db3-ddab-4868-9191-29c2bf5ad28b.xlsx"
+        ]
       },
       {
         "district": "北區",
-        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/3f6843a3-1dda-4690-82e2-3a613d0433d9.csv"
+        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/3f6843a3-1dda-4690-82e2-3a613d0433d9.csv",
+        "alternatives": [
+          "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/3f6843a3-1dda-4690-82e2-3a613d0433d9.xlsx"
+        ]
       },
       {
         "district": "東區",
-        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/7b0186f0-6bad-45db-8ddf-dfaa97a942da.csv"
+        "url": "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/7b0186f0-6bad-45db-8ddf-dfaa97a942da.csv",
+        "alternatives": [
+          "https://odws.hccg.gov.tw/001/Upload/25/opendataback/9059/800/7b0186f0-6bad-45db-8ddf-dfaa97a942da.xlsx"
+        ]
       }
     ]
   },
