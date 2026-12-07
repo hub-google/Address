@@ -1,3 +1,5 @@
 pyproj>=3.6,<4
 requests>=2.32,<3
 huggingface_hub>=0.30,<2
+gdown>=5,<6
+openpyxl>=3.1,<4

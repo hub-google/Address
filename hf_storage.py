@@ -1,4 +1,4 @@
-"""Publish only government-source data and verified database to an isolated HF dataset."""
+"""Publish verified government and explicitly attributed OA fallback datasets."""
 import json, os
 from pathlib import Path
 from huggingface_hub import HfApi
@@ -15,15 +15,20 @@ def main():
     from huggingface_hub import CommitOperationAdd
     ops=[CommitOperationAdd(path_in_repo="Address/report.json",path_or_fileobj=report)]
     for row in data["sources"]:
-        if row["status"] not in ("imported","partial_imported","downloaded_crs_unconfirmed"): continue
+        if row["status"] not in ("imported","partial_imported"): continue
+        for entry in row.get("files",[]):
+            p=Path(entry["file"])
+            if p.is_file():
+                kind=row["source"].get("source_kind","government")
+                ops.append(CommitOperationAdd(path_in_repo="Address/Raw/"+kind+"/"+row["city"]+"/"+entry["sha256"][:16]+"-"+p.name,path_or_fileobj=p))
         for entry in ("raw","data"):
             if row.get(entry):
                 p=Path(row[entry]["file"])
-                ops.append(CommitOperationAdd(path_in_repo="Address/Raw/"+p.name,path_or_fileobj=p))
+                if p.is_file():ops.append(CommitOperationAdd(path_in_repo="Address/Raw/government/"+row["city"]+"/"+p.name,path_or_fileobj=p))
     if data["total_distinct"]:
         ops.append(CommitOperationAdd(path_in_repo="Address/DB/address.sqlite",path_or_fileobj=root/"address.sqlite"))
     if len(ops)==1: raise SystemExit("no actual source files eligible for HF upload")
-    result=api.create_commit(repo_id=repo,repo_type="dataset",operations=ops,commit_message="Address: real government doorplates and audit")
+    result=api.create_commit(repo_id=repo,repo_type="dataset",operations=ops,commit_message="Address: verified doorplates and source attribution")
     print("HF_PUBLISHED "+str(result.commit_url))
     files=api.list_repo_files(repo_id=repo,repo_type="dataset")
     for op in ops:

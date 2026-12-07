@@ -47,7 +47,7 @@ jobs:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-publish-v5-${{ github.run_id }}
+          key: address-nationwide-${{ github.event.workflow_run.id || github.run_id }}
           restore-keys: |
             address-nationwide-
             address-publish-v4-
@@ -60,7 +60,7 @@ jobs:
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
         run: |
           if [ ! -s data/address.sqlite ]; then python hf_restore.py || python real_data.py --cities 新北市 桃園市; fi
-          python real_data.py --extend --cities 臺北市 新北市 桃園市
+          test -s data/address.sqlite
       - name: 保存已驗證資料庫快取
         if: steps.dbcache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

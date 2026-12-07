@@ -22,7 +22,7 @@ def build(db_path,report_path,site):
     report=json.loads(Path(report_path).read_text(encoding="utf-8"))
     revision=hashlib.sha256(Path(report_path).read_bytes()).hexdigest()[:16]
     target=site/"data"/revision;target.mkdir(parents=True,exist_ok=True)
-    eligible={s["source"]["page"] for s in report["sources"] if s["status"] in ("imported","partial_imported") and s["source"].get("license","").startswith("政府資料開放授權條款")}
+    eligible={s["source"]["page"]:s["source"] for s in report["sources"] if s["status"] in ("imported","partial_imported") and (s["source"].get("license","").startswith("政府資料開放授權條款") or (s["source"].get("source_kind")=="openaddresses" and s["source"].get("license")=="CC BY 4.0" and s["source"].get("upstream_page") and s["source"].get("attribution") and s["source"].get("license_url")))}
     conn=sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro",uri=True)
     if conn.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise ValueError("corrupt database")
     districts={c:[] for c in CITIES}
@@ -45,7 +45,7 @@ def build(db_path,report_path,site):
             if url not in eligible:continue
             item=(source,url,version)
             if item not in source_index:
-                source_index[item]=len(sources);sources.append(dict(name=source,url=url,version=version))
+                source_index[item]=len(sources);sources.append(dict(name=source,url=url,version=version,source_kind=eligible[url].get("source_kind","government"),license=eligible[url].get("license"),license_url=eligible[url].get("license_url","https://data.gov.tw/license"),upstream_page=eligible[url].get("upstream_page",url),attribution=eligible[url].get("attribution",source)))
             if a!=prev:counts[city]+=1;prev=a
             k=bucket(body);buckets.add(k)
             write(k,json.dumps([body,a,lon,lat,source_index[item]],ensure_ascii=False,separators=(",",":")))

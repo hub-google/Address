@@ -1,17 +1,28 @@
 name: 全台門牌資料增量建置
 on:
   workflow_dispatch:
+    inputs:
+      refresh_all:
+        description: '重新檢查所有縣市官方來源（預設只補缺）'
+        type: boolean
+        default: false
   push:
     paths:
       - '.github/workflows/nationwide.yml'
       - 'real_data.py'
       - 'sources/catalog.json'
+      - 'sources/download-audit.json'
+      - 'source_selection.py'
+      - 'refresh_sources.py'
 permissions:
   contents: read
+concurrency:
+  group: address-nationwide
+  cancel-in-progress: false
 jobs:
   expand:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,23 +35,21 @@ jobs:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-nationwide-${{ github.sha }}
+          key: address-nationwide-${{ github.run_id }}
           restore-keys: |
             address-nationwide-
             address-db-v3-taipei-
       - name: 擴充各縣市真實門牌
         run: |
-          test -s data/address.sqlite || python real_data.py --cities 臺北市 新北市 桃園市
-          python real_data.py --extend --allow-partial
-      - name: 重新稽核尚未匯入來源的欄位及座標格式
-        run: python source_audit.py
+          python -m unittest discover -s tests -v
+          if [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
       - name: 保存擴充資料庫
         uses: actions/cache/save@v4
         with:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-nationwide-${{ github.sha }}
+          key: address-nationwide-${{ github.run_id }}
       - name: 嘗試HF備份
         continue-on-error: true
         env:
@@ -53,7 +62,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nationwide-data-audit
-          path: |
-            data/real-report.json
-            source-audit.json
+          path: data/real-report.json
           retention-days: 14
