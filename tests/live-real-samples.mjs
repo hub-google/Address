@@ -57,6 +57,7 @@ try{
     assert.ok(Math.abs(Number(await page.locator("#longitude").textContent())-row[2])<1e-10);
     assert.ok(Math.abs(Number(await page.locator("#latitude").textContent())-row[3])<1e-10);
     expected.push([raw,row[1],row[3],row[2]]);
+    assert.ok(await page.locator("#latitude").isVisible());assert.ok(await page.locator("#longitude").isVisible());
     if(i===0)await page.screenshot({path:"test-screenshots/01-single.png",fullPage:true});
   }
   assert.ok(inferredSample);const ip=prepare(inferredSample[1]);await page.locator("#address").fill(ip.city+ip.body+"四F之一");await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);
@@ -79,5 +80,18 @@ try{
   const workbook=await page.evaluate(async input=>{const X=await import("./vendor/xlsx.mjs");const w=X.utils.book_new();X.utils.book_append_sheet(w,X.utils.aoa_to_sheet([["地址"],...input.map(a=>[a])]),"地址");return Array.from(new Uint8Array(X.write(w,{type:"array",bookType:"xlsx"})))},expected.map(r=>r[0]));
   await batch(Buffer.from(workbook),"real-addresses.xlsx");
   await page.screenshot({path:"test-screenshots/03-excel.png",fullPage:true});
+  const sampleByCity=Object.fromEntries([...selected].map(([c,rows])=>[c,{address:rows[0][1],latitude:rows[0][3],longitude:rows[0][2]}]));
+  console.log("LIVE_COORDINATE_EXAMPLES "+JSON.stringify(sampleByCity));
+  await page.setViewportSize({width:390,height:844});
+  await page.locator("#address").fill(expected[0][1]);await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);
+  assert.ok(await page.locator("#latitude").isVisible());assert.ok(await page.locator("#longitude").isVisible());
+  assert.equal(Number(await page.locator("#latitude").textContent()),expected[0][2]);assert.equal(Number(await page.locator("#longitude").textContent()),expected[0][3]);
+  await page.screenshot({path:"test-screenshots/06-mobile-coordinate.png",fullPage:true});
+  if(!manifest.cities["宜蘭縣"]){
+    await page.locator("#address").fill("宜蘭縣宜蘭市中山路1號");await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);
+    assert.equal(await page.locator("#latitude").textContent(),"—");assert.equal(await page.locator("#longitude").textContent(),"—");
+    assert.ok(await page.locator("#map-fallback").isVisible());assert.ok(!(await page.locator("#map-panel").isVisible()));
+    await page.screenshot({path:"test-screenshots/07-unavailable.png",fullPage:true});
+  }
   console.log("LIVE_REAL_SAMPLE_VERIFIED "+JSON.stringify({revision:manifest.revision,cities:Object.fromEntries([...selected].map(([c,r])=>[c,r.length])),single:expected.length,csv:expected.length,excel:expected.length,syntheticCoordinates:0}));
 }finally{await browser.close()}

@@ -1,11 +1,13 @@
-name: 全台門牌資料增量建置
+name: 01 全台門牌更新｜抓取・建庫・備份・發布
 on:
+  schedule:
+    - cron: '23 18 * * *'
   workflow_dispatch:
     inputs:
       refresh_all:
-        description: '重新檢查所有縣市官方來源（預設只補缺）'
+        description: '全台重新檢查官方來源（取消勾選則只補缺及刷新備援）'
         type: boolean
-        default: false
+        default: true
   push:
     paths:
       - '.github/workflows/nationwide.yml'
@@ -14,13 +16,37 @@ on:
       - 'sources/download-audit.json'
       - 'source_selection.py'
       - 'refresh_sources.py'
+      - 'snapshot.py'
+      - 'restore_snapshot.sh'
 permissions:
   contents: read
+  actions: read
+  pages: write
+  id-token: write
 concurrency:
   group: address-nationwide
   cancel-in-progress: false
 jobs:
+  due:
+    name: 判斷更新日期
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - id: gate
+        run: |
+          python - <<'PY'
+          from datetime import datetime,date,timedelta,timezone
+          import os
+          today=datetime.now(timezone(timedelta(hours=8))).date()
+          due=os.environ['GITHUB_EVENT_NAME']!='schedule' or (today-date(2026,12,7)).days%15==0
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('run='+str(due).lower()+'\n')
+          print('更新' if due else '非更新日，跳過全部資料與發布工作', today)
+          PY
   expand:
+    name: 抓取與建庫
+    needs: due
+    if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -39,21 +65,32 @@ jobs:
           restore-keys: |
             address-nationwide-
             address-db-v3-taipei-
-      - name: 快取遺失時嘗試還原正式HF資料
+      - name: 還原並核對上一版快取、快照或HF
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-        run: |
-          if [ ! -s data/address.sqlite ] || [ ! -s data/real-report.json ]; then
-            if [ -n "$HF_TOKEN" ]; then python hf_restore.py || { echo '::warning::HF無法還原，將重新建立資料'; }; fi
-          fi
+        run: bash restore_snapshot.sh
       - name: 擴充各縣市真實門牌
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python -m unittest discover -s tests -v
-          if [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
-      - name: 保存擴充資料庫
+          if [ '${{ github.event_name }}' = 'schedule' ] || [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
+          python snapshot.py --published
+      - name: 保存可還原的正式SQLite與來源報告
+        uses: actions/upload-artifact@v4
+        with:
+          name: address-db-snapshot
+          path: |
+            data/address.sqlite
+            data/real-report.json
+          retention-days: 30
+          compression-level: 6
+          if-no-files-found: error
+      - name: 保存擴充資料庫快取
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
@@ -79,3 +116,10 @@ jobs:
           name: nationwide-data-audit
           path: data/real-report.json
           retention-days: 14
+  publish:
+    name: 發布並驗收正式網站
+    needs: expand
+    uses: ./.github/workflows/pages.yml
+    with:
+      same_run_snapshot: true
+    secrets: inherit

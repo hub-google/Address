@@ -4,13 +4,14 @@ const $=id=>document.getElementById(id);let meta=null,output=null,single=null;co
 const status={normalized_only:"已補全地址，尚無門牌座標",matched:"已確認門牌",inferred:"已補全地址",not_found:"查無門牌",ambiguous:"可能有多個搜尋結果，請確認",invalid:"地址格式不完整",data_unavailable:"資料尚未涵蓋此地區",error:"資料讀取失敗"};
 async function loadMeta(){const r=await fetch("./data/manifest.json",{cache:"no-cache"});if(!r.ok)throw Error("資料尚未發布");const m=await r.json();const a=await fetch("./data/admin.json",{cache:"no-cache"});if(a.ok)m.admin=await a.json();return m}
 const ready=loadMeta().then(m=>{meta=m;$("coverage").textContent=""+(m.admin?"全台22縣市行政區文字索引｜":"")+"已收錄 "+m.total.toLocaleString("zh-TW")+" 筆標準門牌｜"+Object.values(m.cities).filter(x=>x>0).length+"/22 縣市有資料（不等於完整覆蓋）";for(const [c,n] of Object.entries(m.cities)){const li=document.createElement("li");li.textContent=c+"："+n.toLocaleString("zh-TW")+" 筆";$("sources").append(li)}for(const s of m.sources){const li=document.createElement("li"),a=document.createElement("a");a.href=s.url;a.textContent=s.name;li.append(a,document.createTextNode("｜"+s.version));if(s.source_kind==="openaddresses"){const up=document.createElement("a");up.href=s.upstream_page;up.textContent="｜原政府來源";li.append(up,document.createTextNode("｜"+s.license));}$("sources").append(li)}$("data-note").textContent="資料版本："+m.generated_at+"。政府原始資料優先；OpenAddresses 備援另行標示。門牌點為參考位置，不代表精確測量或樓層位置。"+(m.partial_sources?.length?" 部分匯入："+m.partial_sources.map(s=>s.city+" 排除 "+s.rejected.toLocaleString()+" 筆未確認資料"+(s.missing_districts?.length?"，缺少 "+s.missing_districts.join("、"):"")).join("；"):"");$("coverage").dataset.ready="true";return m}).catch(e=>{$("coverage").textContent=e.message;$("coverage").dataset.ready="error";return null});
-async function shard(key){if(!meta.buckets.includes(key))return [];if(cache.has(key))return cache.get(key);const promise=(async()=>{const r=await fetch("./data/"+meta.revision+"/"+key+".json.gz");if(!r.ok)throw Error("索引讀取失敗");const stream=r.body.pipeThrough(new DecompressionStream("gzip"));return new Response(stream).json()})();cache.set(key,promise);if(cache.size>40)cache.delete(cache.keys().next().value);try{return await promise}catch(e){cache.delete(key);throw e}}
+async function shard(key){if(!meta.buckets.includes(key))return [];if(cache.has(key))return cache.get(key);const promise=(async()=>{const r=await fetch("./data/"+meta.revision+"/"+key+".json.gz");if(!r.ok)throw Error("索引讀取失敗");const bytes=await r.arrayBuffer();const header=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));if(header[0]===31&&header[1]===139){const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));return new Response(stream).json()}return JSON.parse(new TextDecoder().decode(bytes))})();cache.set(key,promise);if(cache.size>40)cache.delete(cache.keys().next().value);try{return await promise}catch(e){cache.delete(key);throw e}}
 async function query(p,rows){if(!p.valid)return {address:p.normalized,longitude:null,latitude:null,status:"invalid",candidates:[]};if(!meta)return {address:p.normalized,longitude:null,latitude:null,status:"data_unavailable",candidates:[]};try{const keys=queryBuckets(p,meta),data=new Map(await Promise.all(keys.map(async k=>[k,k===bucket(p.body)&&rows?rows:await shard(k)])));return matchWithAliases(p,k=>data.get(k)||[],meta)}catch{return {address:p.normalized,longitude:null,latitude:null,status:"error",candidates:[]}}}
 function renderSingle(){
   $("single-status").textContent=status[single.status];
   $("normalized").textContent=single.address||"—";
-  $("latitude").textContent=single.latitude??"—";
-  $("longitude").textContent=single.longitude??"—";
+  const validPoint=Number.isFinite(single.latitude)&&Number.isFinite(single.longitude)&&single.latitude>=20&&single.latitude<=27&&single.longitude>=117&&single.longitude<=123;
+  $("latitude").textContent=validPoint?String(single.latitude):"—";
+  $("longitude").textContent=validPoint?String(single.longitude):"—";
   $("source").textContent=single.source?"來源："+single.source.name+"｜門牌座標，非樓層位置":({normalized_only:"來源：全國路名及行政區清單（文字補全，非門牌定位）。",data_unavailable:"此縣市尚未收錄門牌資料。",not_found:"政府門牌索引未找到此地址，不提供猜測座標。",invalid:"請確認門牌與樓層格式。",error:"資料讀取失敗，請重新查詢。"}[single.status]||"尚未確認門牌。");
   $("warning").hidden=!single.warning;$("warning").textContent=single.warning||"";
   $("candidates").replaceChildren();
@@ -22,7 +23,6 @@ function renderSingle(){
     $("candidates").append(b);
   }
   const map=$("map"),panel=$("map-panel"),frame=$("mini-map");
-  const validPoint=Number.isFinite(single.latitude)&&Number.isFinite(single.longitude);
   map.hidden=panel.hidden=!validPoint; const fallback=$("map-fallback");if(fallback){fallback.hidden=validPoint;fallback.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(single.address||$("address").value)}
   if(validPoint){
     const point=single.latitude+","+single.longitude;

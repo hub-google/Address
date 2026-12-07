@@ -1,29 +1,21 @@
-name: 地址工具｜真實資料建置與網站發布
+name: 02 網站發布與驗收（資料流程共用）
 on:
+  workflow_call:
+    inputs:
+      same_run_snapshot:
+        type: boolean
+        default: false
   workflow_dispatch:
-  workflow_run:
-    workflows: [全台門牌資料增量建置]
-    types: [completed]
-    branches: [main]
-  push:
-    paths:
-      - 'web/**'
-      - 'build_pages.py'
-      - 'build_admin.py'
-      - 'tests/admin-normalization.mjs'
-      - 'tests/pages-smoke.mjs'
-      - 'tests/csv-parser.mjs'
-      - '.github/workflows/pages.yml'
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
   group: address-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -41,48 +33,33 @@ jobs:
           node tests/floor-parser.mjs
           node tests/address-alias.mjs
           python -m unittest discover -s tests -v
-      - name: 還原已驗證的門牌資料快取
-        id: dbcache
+      - name: 還原本次建庫快照
+        if: inputs.same_run_snapshot == true
+        uses: actions/download-artifact@v4
+        with:
+          name: address-db-snapshot
+          path: data
+      - name: 手動發布時還原最近的快取
+        if: inputs.same_run_snapshot != true
         uses: actions/cache/restore@v4
         with:
           path: |
             data/address.sqlite
             data/real-report.json
-          key: address-nationwide-${{ github.event.workflow_run.id || github.run_id }}
+          key: address-nationwide-${{ github.run_id }}
           restore-keys: |
             address-nationwide-
-            address-publish-v4-
-            address-db-v3-taipei-
-            address-db-v2-
-      - name: 確認上游建庫確有新資料
-        if: github.event_name == 'workflow_run' && steps.dbcache.outputs.cache-hit != 'true'
-        run: |
-          echo '上游沒有新建庫快取；不發布舊資料'
-          exit 1
-      - name: 從HF還原真實資料，若未有資料則下載
-        if: steps.dbcache.outputs.cache-hit != 'true'
+      - name: 手動發布時驗證快照及備援還原
+        if: inputs.same_run_snapshot != true
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-        run: |
-          if [ ! -s data/address.sqlite ]; then python hf_restore.py || python real_data.py --cities 新北市 桃園市; fi
-          test -s data/address.sqlite
-      - name: 保存已驗證資料庫快取
-        if: steps.dbcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            data/address.sqlite
-            data/real-report.json
-          key: address-publish-v4-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
-      - name: 嘗試保存真實門牌至HF
-        if: success()
-        continue-on-error: true
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
-        run: |
-          if [ -n "$HF_TOKEN" ] && [ -d data/raw ]; then python hf_storage.py; else echo 'HF upload not performed: missing token or raw source files'; fi
+          REQUIRE_SNAPSHOT: 'true'
+        run: bash restore_snapshot.sh
+      - name: 核對SQLite及已發布資料覆蓋
+        run: python snapshot.py --published
       - name: 保存真實門牌匯入報告
         if: always()
         uses: actions/upload-artifact@v4
@@ -94,6 +71,7 @@ jobs:
         run: |
           python build_admin.py
           python build_pages.py
+          python -c 'import json; a=json.load(open("data/real-report.json")); b=json.load(open("_site/data/manifest.json")); assert a["cities"]==b["cities"], "網站索引與資料庫筆數不同"'
           node tests/admin-normalization.mjs
       - name: 安裝固定版本Excel解析元件
         run: |
@@ -170,6 +148,7 @@ jobs:
           node tests/pages-smoke.mjs
           node tests/admin-normalization.mjs
           node tests/dirty-address-audit.mjs
+          node tests/live-real-samples.mjs
       - name: 正式網站下載的四欄Excel與CSV
         uses: actions/upload-artifact@v4
         with:
@@ -185,4 +164,11 @@ jobs:
         with:
           name: production-110-evidence
           path: test-evidence/
+          retention-days: 14
+      - name: 正式網站真實座標操作截圖
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-browser-screenshots
+          path: test-screenshots/
           retention-days: 14
