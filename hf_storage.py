@@ -15,7 +15,7 @@ def main():
     from huggingface_hub import CommitOperationAdd
     ops=[CommitOperationAdd(path_in_repo="Address/report.json",path_or_fileobj=report)]
     for row in data["sources"]:
-        if row["status"] not in ("imported","downloaded_crs_unconfirmed"): continue
+        if row["status"] not in ("imported","partial_imported","downloaded_crs_unconfirmed"): continue
         for entry in ("raw","data"):
             if row.get(entry):
                 p=Path(row[entry]["file"])

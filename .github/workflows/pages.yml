@@ -5,6 +5,8 @@ on:
     paths:
       - 'web/**'
       - 'build_pages.py'
+      - 'real_data.py'
+      - 'sources/catalog.json'
       - 'tests/pages-smoke.mjs'
       - '.github/workflows/pages.yml'
 permissions:
@@ -13,7 +15,7 @@ permissions:
   id-token: write
 concurrency:
   group: address-pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,7 +34,22 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
         run: |
-          python hf_restore.py || python real_data.py
+          python hf_restore.py || python real_data.py --cities 新北市 桃園市
+      - name: 嘗試保存真實門牌至HF
+        if: success()
+        continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+        run: |
+          if [ -n "$HF_TOKEN" ]; then python hf_storage.py; else echo 'HF_TOKEN missing; upload not performed'; fi
+      - name: 保存真實門牌匯入報告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-doorplate-report
+          path: data/real-report.json
+          retention-days: 7
       - name: 產生網站門牌索引
         run: python build_pages.py
       - name: 安裝固定版本Excel解析元件

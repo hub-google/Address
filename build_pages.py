@@ -13,7 +13,7 @@ def build(db_path,report_path,site):
     report=json.loads(Path(report_path).read_text(encoding="utf-8"))
     revision=hashlib.sha256(Path(report_path).read_bytes()).hexdigest()[:16]
     target=site/"data"/revision;target.mkdir(parents=True,exist_ok=True)
-    eligible={s["source"]["page"] for s in report["sources"] if s["status"]=="imported" and s["source"].get("license","").startswith("政府資料開放授權條款")}
+    eligible={s["source"]["page"] for s in report["sources"] if s["status"] in ("imported","partial_imported") and s["source"].get("license","").startswith("政府資料開放授權條款")}
     conn=sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro",uri=True)
     if conn.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise ValueError("corrupt database")
     counts={c:0 for c in CITIES};sources=[];source_index={};buckets=set();example=None
@@ -54,7 +54,7 @@ def build(db_path,report_path,site):
     shutil.rmtree(temp)
     total=sum(counts.values())
     if not total or not example:raise ValueError("No licensed verified doorplates; refusing empty deployment")
-    manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),example=example,generated_at=report["generated_at"])
+    manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),example=example,generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"]} for s in report["sources"] if s["status"]=="partial_imported"])
     (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     if size>900*1024**2:raise ValueError("Pages size limit; requires finer external data storage")

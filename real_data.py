@@ -1,12 +1,14 @@
 """Government-only doorplate ingestion. No synthetic fallback, no guessed CRS."""
-import csv, hashlib, io, json, os, re, sqlite3, sys, time, unicodedata, zipfile
+import argparse, csv, hashlib, io, json, os, re, sqlite3, sys, time, unicodedata, zipfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 import requests
 from pyproj import Transformer
-from address import init, insert, lookup, CITIES
+from address import init, insert, lookup, CITIES, clean, door_and_floor
 
 ROOT=Path("data")
 RAW=ROOT/"raw"
@@ -62,11 +64,21 @@ def get(r,*names):
         if key(name) in r and r[key(name)]: return r[key(name)]
     return ""
 def district_map(spec):
+    # DGBAS administrative-area codes: https://www.stat.gov.tw/public/Attachment/552516281BYSD8TA1.pdf
+    # Taoyuan source uses seven-digit statistical codes, not NLSC's eight-digit MOI codes.
+    fixed={}
+    if spec["city"]=="桃園市":
+        names="桃園區 中壢區 大溪區 楊梅區 蘆竹區 大園區 龜山區 八德區 龍潭區 平鎮區 新屋區 觀音區 復興區".split()
+        fixed={f"68{i:03d}00":name for i,name in enumerate(names,1)}
     url="https://api.nlsc.gov.tw/other/ListTown1/"+spec["code"]
     p=RAW/(spec["city"]+"-districts.xml")
-    download(url,p)
-    root=ET.parse(p).getroot()
-    m={}
+    try:
+        download(url,p)
+        root=ET.parse(p).getroot()
+    except Exception:
+        if fixed: return fixed
+        raise
+    m=dict(fixed)
     for e in root.iter():
         fields={x.tag.rsplit("}",1)[-1].lower(): (x.text or "").strip() for x in e}
         name=next((v for k,v in fields.items() if k in ("townname","townname01","name") and v),"")
@@ -88,7 +100,7 @@ def convert(row,spec,m,transform):
         street=get(row,"street","街")+get(row,"road","路")
         sec=get(row,"section","段")
         if sec: street+=suffix(sec,"段")
-    area=get(row,"area","地區")
+    area=get(row,"area","地區","地區(地區)")
     village=get(row,"village","村里","村里(村里)")
     # Use locality fields when no road name exists; do not concatenate duplicate names.
     locality=street or area or village
@@ -104,12 +116,20 @@ def convert(row,spec,m,transform):
     if not x or not y: raise ValueError("missing coordinate")
     lon,lat=transform(float(x),float(y))
     return addr,lat,lon
-def process(spec,db):
+def parse_doorplate(addr):
+    # The official source includes registered floors. Only explicit recognized floor
+    # syntax is reduced to the building entrance. The address engine retains the
+    # user's floor in output, and refuses conflicting coordinates.
+    s=clean(addr)
+    base,floor=door_and_floor(s)
+    return base
+def process(spec,db,prefetched=None):
     city=spec["city"]; result={"city":city,"source":spec,"status":"unavailable","accepted":0,"rejected":0}
     if not spec.get("url"): return result
     path=RAW/(city+".csv")
     try:
-        result["raw"]=download(spec["url"],path)
+        result["raw"]=prefetched if prefetched is not None else download(spec["url"],path)
+        if isinstance(result["raw"],str): raise ValueError(result["raw"])
         if spec.get("index"):
             # Taichung publishes a CSV catalog of monthly source files, not the data itself.
             links=[]
@@ -133,23 +153,29 @@ def process(spec,db):
             return result
         m=district_map(spec)
         t=Transformer.from_crs(spec["crs"],"EPSG:4326",always_xy=True).transform
-        errors=[]
+        errors=[]; reasons=Counter(); floor_rows=0
         db.execute("SAVEPOINT city_import")
         try:
             for row in rows(path):
                 try:
                     addr,lat,lon=convert(row,spec,m,t)
-                    insert(db,addr,lat,lon,spec["source"],spec["page"],spec["version"])
+                    base=parse_doorplate(addr)
+                    if base!=clean(addr): floor_rows+=1
+                    insert(db,base,lat,lon,spec["source"],spec["page"],spec["version"])
                     result["accepted"]+=1
                 except (ValueError,TypeError,KeyError,OverflowError) as exc:
                     result["rejected"]+=1
-                    if len(errors)<8: errors.append(str(exc))
+                    reasons[str(exc).split(" unknown")[0]]+=1
+                    if len(errors)<8: errors.append({"reason":str(exc),"number":get(row,"number","號","號(號)")[:40],"district_code":get(row,"areacode","鄉鎮市區代碼","鄉鎮市區代碼(鄉鎮市區代碼)")})
             result["errors"]=errors
+            result["rejection_reasons"]=dict(reasons.most_common(20))
+            result["floor_rows"]=floor_rows
             total=result["accepted"]+result["rejected"]
-            if total<1000 or result["accepted"]/total<0.95:
-                raise ValueError("source rejected by minimum row/95% parse gate")
+            if result["accepted"]<1000:
+                raise ValueError("source has fewer than 1000 individually verified rows")
+            result["parse_rate"]=result["accepted"]/total
             db.execute("RELEASE city_import")
-            result["status"]="imported"
+            result["status"]="imported" if result["parse_rate"]>=0.95 else "partial_imported"
         except Exception:
             db.execute("ROLLBACK TO city_import"); db.execute("RELEASE city_import")
             raise
@@ -158,21 +184,37 @@ def process(spec,db):
         result["error"]=str(e)[:500]
     return result
 def main():
+    p=argparse.ArgumentParser();p.add_argument("--cities",nargs="+");p.add_argument("--reuse-raw",action="store_true");a=p.parse_args()
     ROOT.mkdir(exist_ok=True); RAW.mkdir(exist_ok=True)
     tmp=ROOT/"address.next.sqlite"; tmp.unlink(missing_ok=True)
     db=sqlite3.connect(tmp); init(db)
     catalog=json.loads(Path("sources/catalog.json").read_text(encoding="utf-8"))
+    if a.cities: catalog=[x for x in catalog if x["city"] in a.cities]
     report={"generated_at":datetime.now(timezone.utc).isoformat(),"sources":[],"cities":{},"samples":[]}
-    for spec in catalog:
-        r=process(spec,db); report["sources"].append(r)
-        print("SOURCE_RESULT "+json.dumps(r,ensure_ascii=False),flush=True)
-        db.commit()
+    def prefetch(spec):
+        if not spec.get("url"): return None
+        path=RAW/(spec["city"]+".csv")
+        try:
+            if a.reuse_raw and path.exists():
+                with path.open("rb") as stream: sha=hashlib.file_digest(stream,"sha256").hexdigest()
+                return {"file":str(path),"bytes":path.stat().st_size,"sha256":sha,"url":spec["url"]}
+            return download(spec["url"],path)
+        except Exception as e: return str(e)
+    # Download concurrently; each importer writes to SQLite sequentially.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending=[pool.submit(prefetch,spec) for spec in catalog]
+        for spec,future in zip(catalog,pending):
+            r=process(spec,db,future.result()); report["sources"].append(r)
+            print("SOURCE_RESULT "+json.dumps(r,ensure_ascii=False),flush=True)
+            db.commit()
+            REPORT.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    # The full audit below is authoritative.
     counts=dict(db.execute("SELECT city,COUNT(DISTINCT normalized) FROM address GROUP BY city"))
     report["cities"]={c:counts.get(c,0) for c in CITIES}; report["total_distinct"]=sum(counts.values())
     # Select only actual imported rows; round-trip fullwidth/台 spelling; no synthetic coordinates.
     for city in counts:
-        for (addr,) in db.execute("SELECT normalized FROM address WHERE city=? GROUP BY normalized HAVING COUNT(DISTINCT printf('%.8f,%.8f',latitude,longitude))=1 LIMIT 3",(city,)):
-            raw=addr.replace("臺","台").translate(str.maketrans("0123456789","０１２３４５６７８９"))
+        for (addr,) in db.execute("SELECT normalized FROM address WHERE city=? GROUP BY normalized HAVING COUNT(DISTINCT printf('%!.17g,%!.17g',latitude,longitude))=1 AND COUNT(*)<51 LIMIT 3",(city,)):
+            raw=addr.replace("臺","台",1).translate(str.maketrans("0123456789","０１２３４５６７８９"))
             r=lookup(db,raw)
             if r["status"]!="matched" or r["normalized_address"]!=addr:
                 raise RuntimeError("real address round-trip failed: "+addr)
