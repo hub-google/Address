@@ -18,6 +18,12 @@ COUNT_URL="https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/3590D7B
 BOUND_SOURCE="https://data.gov.tw/dataset/7441"
 BOUND_URL="https://maps.nlsc.gov.tw/download/%E9%84%89%E9%8E%AE%E5%B8%82%E5%8D%80%E7%95%8C%E7%B7%9A%28TWD97%E7%B6%93%E7%B7%AF%E5%BA%A6%29.zip"
 BOUND_FALLBACK="https://www.tgos.tw/tgos/VirtualDir/Product/3fe61d4a-ca23-4f45-8aca-4a536f40f290/%E9%84%89%28%E9%8E%AE%E3%80%81%E5%B8%82%E3%80%81%E5%8D%80%29%E7%95%8C%E7%B7%9A1140318.zip"
+# NLSC-government-licensed derivative, pinned exactly to the publisher's SHA-256.
+# The mirror is never trusted without byte-for-byte checksum and full 368-township validation.
+GEOJSON_MIRROR="https://geo.maderaojen.me/datasets/tw-townships/releases/v1/2026-07-04.1/data.geojson"
+GEOJSON_SHA256="4ab5da8297a75c3e3fd2cb272642693a91f04299a739897dffc8d7ae029d5196"
+GEOJSON_LICENSE="政府資料開放授權條款第1版｜內政部國土測繪中心｜1140318"
+
 def text(s):return str(s or "").strip().replace("台","臺")
 def download(url):
     r=requests.get(url,timeout=(20,120));r.raise_for_status();return r.content
@@ -61,6 +67,25 @@ def boundaries(raw):
                 if not geo.is_empty:out[(city,district)].append(geo)
     if len(out)<368 or len({c for c,d in out})!=22:raise ValueError("incomplete nationwide boundary data")
     return {k:unary_union(v) for k,v in out.items()}
+def pinned_geojson_boundaries(raw):
+    actual=hashlib.sha256(raw).hexdigest()
+    if actual!=GEOJSON_SHA256:
+        raise ValueError("derived NLSC boundary checksum mismatch")
+    doc=json.loads(raw)
+    if doc.get("type")!="FeatureCollection":
+        raise ValueError("NLSC boundary GeoJSON must be a FeatureCollection")
+    out=defaultdict(list)
+    for feature in doc.get("features",[]):
+        props={str(k).lower():v for k,v in (feature.get("properties") or {}).items()}
+        city=text(props.get("countyname") or props.get("county") or props.get("city"))
+        district=text(props.get("townname") or props.get("town") or props.get("district"))
+        if city in CITIES and district:
+            g=shapely.make_valid(shape(feature["geometry"]))
+            if not g.is_empty:out[(city,district)].append(g)
+    if len(out)!=368 or len({c for c,_ in out})!=22:
+        raise ValueError("pinned NLSC derived boundary coverage invalid: "+str(len(out)))
+    return {k:unary_union(v) for k,v in out.items()}
+
 def verified_boundaries():
     """Only accept the official NLSC SHP when geometry, CRS and 22 counties verify."""
     failures=[]
@@ -71,7 +96,13 @@ def verified_boundaries():
             return geo,url,hashlib.sha256(raw).hexdigest()
         except Exception as exc:
             failures.append(url+": "+str(exc)[:160])
-    raise ValueError("all official boundary sources failed: "+"; ".join(failures))
+    try:
+        raw=download(GEOJSON_MIRROR)
+        result=pinned_geojson_boundaries(raw)
+        return result,GEOJSON_MIRROR,hashlib.sha256(raw).hexdigest()
+    except Exception as exc:
+        failures.append(GEOJSON_MIRROR+": "+str(exc)[:160])
+    raise ValueError("all official boundary sources and checksum-verified NLSC mirror failed: "+"; ".join(failures))
 
 def main():
     import sys

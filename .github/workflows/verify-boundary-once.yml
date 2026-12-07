@@ -17,5 +17,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - name: 實際下載官方最新全臺鄉鎮區界並驗證格式及數量
+      - name: 實際下載官方區界或已釘選SHA256的國測中心開放資料鏡像並驗證
         run: python quality_audit.py --boundaries-only
