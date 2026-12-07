@@ -1,4 +1,4 @@
-name: 一次性全庫座標品質驗證與HF回存
+name: 一次性全庫座標品質驗證與HF回存（舊行政區鍵修正）
 on:
   push:
     branches: [main]

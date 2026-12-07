@@ -104,6 +104,17 @@ def verified_boundaries():
         failures.append(GEOJSON_MIRROR+": "+str(exc)[:160])
     raise ValueError("all official boundary sources and checksum-verified NLSC mirror failed: "+"; ".join(failures))
 
+def canonical_geo_key(key,full_address,available):
+    """Reconcile only provable historical shortened districts; never alter coordinates."""
+    if key in available:return key
+    city,district=key
+    if not full_address.startswith(city+district):return key
+    from build_pages import reconcile_district_key
+    known={d for c,d in available if c==city}
+    new_d,_=reconcile_district_key(full_address,city,district,full_address[len(city+district):],known)
+    candidate=(city,new_d)
+    return candidate if candidate in available else key
+
 def main():
     import sys
     if "--boundaries-only" in sys.argv:
@@ -134,7 +145,7 @@ def main():
     with sqlite3.connect((root/"address.sqlite").resolve().as_uri()+"?mode=ro",uri=True) as db:
         for c in CITIES:
             s=sources.get(c,{})
-            cities[c]={"unique_doors":report["cities"].get(c,0),"source_accepted_rows":s.get("accepted",0),"source_rejected_rows":s.get("rejected",0),"source_kind":s.get("source",{}).get("source_kind","government") if report["cities"].get(c,0) else None,"official_114_raw_points":official.get(c,{}).get("raw_points"),"stored_coordinate_rows":0,"conflicting_addresses":0,"outside_district_review":0,"unassessed_coordinate_rows":0,"districts":{}}
+            cities[c]={"unique_doors":report["cities"].get(c,0),"source_accepted_rows":s.get("accepted",0),"source_rejected_rows":s.get("rejected",0),"source_kind":s.get("source",{}).get("source_kind","government") if report["cities"].get(c,0) else None,"official_114_raw_points":official.get(c,{}).get("raw_points"),"stored_coordinate_rows":0,"conflicting_addresses":0,"outside_district_review":0,"unassessed_coordinate_rows":0,"reconciled_legacy_coordinate_rows":0,"districts":{}}
         sql="""SELECT city,district,COUNT(*),COUNT(DISTINCT normalized) FROM address WHERE precision='doorplate' GROUP BY city,district"""
         for c,d,n,u in db.execute(sql):
             cities[c]["stored_coordinate_rows"]+=n
@@ -142,22 +153,38 @@ def main():
         sql="""SELECT city,district,COUNT(*) FROM (SELECT city,district,normalized FROM address WHERE precision='doorplate' GROUP BY city,district,normalized HAVING MIN(latitude)!=MAX(latitude) OR MIN(longitude)!=MAX(longitude)) GROUP BY city,district"""
         for c,d,n in db.execute(sql):cities[c]["conflicting_addresses"]+=n
         samples=[]
+        boundary_keys=set(buffered)
         cursor=db.execute("SELECT city,district,normalized,latitude,longitude FROM address WHERE precision='doorplate' ORDER BY city,district")
         while True:
             batch=cursor.fetchmany(40000)
             if not batch:break
-            for key,rows in itertools.groupby(batch,key=lambda x:(x[0],x[1])):
-                c,d=key;rows=list(rows);record=cities[c]
-                if key not in buffered:
-                    record["unassessed_coordinate_rows"]+=len(rows);continue
-                x=np.array([r[4] for r in rows]);y=np.array([r[3] for r in rows])
-                inside=shapely.contains_xy(buffered[key],x,y)
-                bad=np.flatnonzero(~inside);n=len(bad)
-                record["outside_district_review"]+=n
-                record["districts"][d]["outside_district_review"]+=n
-                if n and len(samples)<500:
-                    for i in bad[:min(n,500-len(samples))]:
-                        row=rows[int(i)];samples.append({"city":c,"district":d,"address":row[2],"latitude":row[3],"longitude":row[4]})
+            for key,parts in itertools.groupby(batch,key=lambda x:(x[0],x[1])):
+                c,d=key
+                rows=list(parts)
+                record=cities[c]
+                grouped=defaultdict(list)
+                if key in boundary_keys:
+                    grouped[key]=rows
+                else:
+                    for row in rows:
+                        safe=canonical_geo_key(key,row[2],boundary_keys)
+                        if safe not in boundary_keys:
+                            record["unassessed_coordinate_rows"]+=1
+                            continue
+                        record["reconciled_legacy_coordinate_rows"]+=1
+                        grouped[safe].append(row)
+                for safe,rs in grouped.items():
+                    x=np.fromiter((row[4] for row in rs),dtype=float,count=len(rs))
+                    y=np.fromiter((row[3] for row in rs),dtype=float,count=len(rs))
+                    inside=shapely.contains_xy(buffered[safe],x,y)
+                    bad=np.flatnonzero(~inside);n=len(bad)
+                    record["outside_district_review"]+=n
+                    record["districts"][d]["outside_district_review"]+=n
+                    if n and len(samples)<500:
+                        for i in bad[:min(n,500-len(samples))]:
+                            row=rs[int(i)]
+                            samples.append({"city":c,"district":safe[1],"source_district":d,
+                                            "address":row[2],"latitude":row[3],"longitude":row[4]})
     doc={"generated_at":report["generated_at"],"total_unique_doors":report["total_distinct"],"sources":external,"warnings":warnings,"definition":"官方114年度點位原始筆數含不同口徑，不能直接當唯一門牌覆蓋率分母；超出行政區加約250公尺緩衝為待複核點，不移動或猜測座標。","cities":cities,"outside_district_samples":samples}
     p=root/"quality-report.json";p.write_text(json.dumps(doc,ensure_ascii=False,indent=2),encoding="utf-8")
     compact={c:{k:v for k,v in d.items() if k!="districts"} for c,d in cities.items()}

@@ -42,3 +42,11 @@ class OfficialBoundaryFallbackTests(unittest.TestCase):
         from quality_audit import pinned_geojson_boundaries
         with self.assertRaisesRegex(ValueError,"checksum mismatch"):
             pinned_geojson_boundaries(b'{"type":"FeatureCollection","features":[]}')
+
+    def test_historical_district_name_is_reconciled_only_from_full_doorplate(self):
+        from quality_audit import canonical_geo_key
+        polygons={("桃園市","平鎮區"),("桃園市","中壢區"),("臺南市","左鎮區"),("臺南市","新市區")}
+        self.assertEqual(canonical_geo_key(("桃園市","平鎮"),"桃園市平鎮區延平路二段221號",polygons),("桃園市","平鎮區"))
+        self.assertEqual(canonical_geo_key(("臺南市","左鎮"),"臺南市左鎮區中正里中正15之3號",polygons),("臺南市","左鎮區"))
+        self.assertEqual(canonical_geo_key(("臺南市","新市"),"臺南市新市區仁愛街217號",polygons),("臺南市","新市區"))
+        self.assertEqual(canonical_geo_key(("桃園市","平鎮"),"桃園市中壢區新生路1號",polygons),("桃園市","平鎮"))
