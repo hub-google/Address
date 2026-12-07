@@ -54,7 +54,7 @@ def build(db_path,report_path,site):
     shutil.rmtree(temp)
     total=sum(counts.values())
     if not total or not example:raise ValueError("No licensed verified doorplates; refusing empty deployment")
-    manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),example=example,generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"]} for s in report["sources"] if s["status"]=="partial_imported"])
+    manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),example=example,generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"]} for s in report["sources"] if s["status"] in ("imported","partial_imported") and s.get("rejected",0)>0])
     (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     if size>900*1024**2:raise ValueError("Pages size limit; requires finer external data storage")

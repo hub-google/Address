@@ -1,10 +1,6 @@
 name: 真實門牌下載、建庫與HF上傳
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'real_data.py'
-      - '.github/workflows/download.yml'
 permissions:
   contents: read
 concurrency:
@@ -25,6 +21,17 @@ jobs:
         id: real
         continue-on-error: true
         run: python real_data.py
+      - name: 暫存政府原始資料及建庫結果（HF未成功時可取回）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: government-address-data
+          path: |
+            data/raw
+            data/address.sqlite
+            data/real-report.json
+          retention-days: 3
+          compression-level: 3
       - name: 上傳HF
         id: hf
         if: always()

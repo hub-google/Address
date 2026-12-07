@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -29,14 +29,31 @@ jobs:
         with:
           node-version: '22'
       - run: pip install -r requirements.txt
+      - name: 還原已驗證的門牌資料快取
+        id: dbcache
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/address.sqlite
+            data/real-report.json
+          key: address-db-v2-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
       - name: 從HF還原真實資料，若未有資料則下載
+        if: steps.dbcache.outputs.cache-hit != 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
         run: |
           python hf_restore.py || python real_data.py --cities 新北市 桃園市
+      - name: 保存已驗證資料庫快取
+        if: steps.dbcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/address.sqlite
+            data/real-report.json
+          key: address-db-v2-${{ hashFiles('real_data.py', 'address.py', 'sources/catalog.json') }}
       - name: 嘗試保存真實門牌至HF
-        if: success()
+        if: success() && steps.dbcache.outputs.cache-hit != 'true'
         continue-on-error: true
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -56,23 +73,23 @@ jobs:
         run: |
           mkdir -p _site/vendor
           curl --fail --location --retry 3 https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js -o _site/vendor/xlsx.full.min.js
+      - name: 保存真實資料網站建置產物
+        uses: actions/upload-artifact@v4
+        with:
+          name: address-site-build
+          path: _site
+          retention-days: 3
       - name: 真實門牌單筆、Excel、CSV 瀏覽器驗收
         run: |
           npm install --no-save playwright@1.51.1
           npx playwright install --with-deps chromium
           node tests/pages-smoke.mjs
-      - name: 保存網站驗收資料
-        uses: actions/upload-artifact@v4
-        with:
-          name: validated-address-site
-          path: _site
-          retention-days: 3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
