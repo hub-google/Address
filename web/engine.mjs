@@ -81,8 +81,9 @@ export function match(p,rows,meta){
   const candidates=unique.map(r=>({address:r[1]+p.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],precision:"doorplate"}));
   const incomplete=p.originalIncomplete??!(p.city&&p.district);
   const multiple=candidates.length>1;
-  const warning=multiple?"輸入地址有 "+candidates.length+" 個可能結果（或座標不同）。目前暫顯示第一筆，請確認或選擇其他候選。":incomplete?"原始地址缺少縣市或行政區，已依目前收錄資料補全唯一門牌；其他未收錄地區仍可能有同名地址。":"";
-  return {...out,...candidates[0],status:multiple?"ambiguous":incomplete?"inferred":"matched",warning,candidates:multiple?candidates:[]};
+  const warning=multiple?"輸入地址有 "+candidates.length+" 個可能結果（地址或座標不同）。請補全地址確認；未確認前不顯示任一候選的座標。":incomplete?"原始地址缺少縣市或行政區，已依目前收錄資料補全唯一門牌；其他未收錄地區仍可能有同名地址。":"";
+  if(multiple)return {...out,status:"ambiguous",warning,candidates};
+  return {...out,...candidates[0],status:incomplete?"inferred":"matched",warning,candidates:[]};
 }
 // Exact matches are preferred; aliases are consulted only if there is no exact match.
 function candidatePrefixes(p,meta){

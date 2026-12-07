@@ -27,3 +27,26 @@ assert.equal(r.status,"inferred");assert.equal(r.address,"臺中市乙區乙里�
 p=prepare("臺中市甲區中正路1號",mixedMeta);r=matchWithAliases(p,mg,mixedMeta);
 assert.equal(r.status,"matched");assert.equal(r.latitude,24.1);
 console.log("INCOMPLETE_ALIAS_CONFLICT_RULES_VERIFIED");
+
+import {match} from "../web/engine.mjs";
+const samePointDifferentAddresses=[
+ ["和平路1號","臺北市大安區和平路1號",121.5,25.1,0],
+ ["和平路1號","臺北市中正區和平路1號",121.5,25.1,0]
+];
+const ambiguousMeta={total:2,cities:{"臺北市":2},sources:[{name:"test"}]};
+let raw=prepare("臺北市和平路1號"),candidate=match(raw,samePointDifferentAddresses,ambiguousMeta);
+assert.equal(candidate.status,"ambiguous");
+assert.equal(candidate.latitude,null);
+assert.equal(candidate.longitude,null);
+assert.equal(candidate.candidates.length,2,"same coordinates never prove same address");
+const conflictingSources=[
+ ["和平路1號","臺北市大安區和平路1號",121.5,25.1,0],
+ ["和平路1號","臺北市大安區和平路1號",121.52,25.11,0]
+];
+raw=prepare("臺北市大安區和平路1號");
+candidate=match(raw,conflictingSources,ambiguousMeta);
+assert.equal(candidate.status,"ambiguous");
+assert.equal(candidate.latitude,null);
+assert.equal(candidate.longitude,null);
+assert.equal(candidate.candidates.length,2,"conflicting official points need review");
+console.log("AMBIGUOUS_COORDINATES_WITHHELD_VERIFIED");
