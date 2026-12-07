@@ -1,0 +1,26 @@
+name: 一次性取消被新版取代的舊部署
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/address-cancel-old-once.yml'
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cancel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 停止已被HF新版取代的舊Run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          STATUS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/47769514173" --jq .status)"
+          if [ "$STATUS" != completed ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/47769514173/cancel"
+            echo OLD_REPLACED_RUN_CANCELLATION_REQUESTED
+          else
+            echo OLD_REPLACED_RUN_ALREADY_COMPLETED
+          fi
