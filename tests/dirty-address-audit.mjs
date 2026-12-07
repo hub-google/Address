@@ -15,8 +15,9 @@ function km(lat,lon,x,y){const r=Math.PI/180,a=Math.sin((x-lat)*r/2)**2+Math.cos
 function evaluate(engine,c){
  const p=engine.prepare(c.raw,manifest),r=engine.match(p,rows(engine.bucket(p.body)),manifest);
  const dist=Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)?km(c.reference_lat,c.reference_lon,r.latitude,r.longitude):null;
- const correct=r.address===c.expected;
- return {status:r.status,address:r.address,lat:r.latitude,lon:r.longitude,correct,meters:dist,reason:!manifest.cities[c.city]?"縣市尚無門牌資料":!correct?"正規化／匹配不符":dist===null?"未取得座標":dist>50?"與郵局參考點相差超過50公尺":"通過"};
+ const actualAddress=r.status==="ambiguous"?p.normalized:r.address;
+ const correct=actualAddress===c.expected;
+ return {status:r.status,address:r.address,exportAddress:actualAddress,lat:r.latitude,lon:r.longitude,correct,meters:dist,reason:!manifest.cities[c.city]?"縣市尚無門牌資料":!correct?"正規化／匹配不符":dist===null?"未取得座標":dist>50?"與郵局參考點相差超過50公尺":"通過"};
 }
 const records=cases.map(c=>({...c,before:evaluate(old,c),after:evaluate(current,c)}));
 const headers=["ID","縣市","據點","測試類型","原始地址","預期地址","參考緯度","參考經度","初測狀態","初測地址","初測緯度","初測經度","初測差距(m)","初測判定","修正後狀態","修正後地址","修正後緯度","修正後經度","修正後差距(m)","修正後判定","來源"];

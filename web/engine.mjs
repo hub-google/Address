@@ -14,26 +14,33 @@ function adminInfo(base,admin){
   const rest=base.slice(city.length);
   const known=city?(admin.districts[city]||[]):Object.values(admin.districts).flat();
   const district=[...new Set(known)].sort((a,b)=>b.length-a.length).find(d=>adminKey(rest).startsWith(d)&&rest.length>d.length)||"";
-  const body=rest.slice(district.length);
+  let body=rest.slice(district.length);
   const all=[];
   for(const [c,ds] of Object.entries(admin.districts)){
     if(city&&city!==c)continue;
     for(const d of ds){if(district&&district!==d)continue;all.push(c+d)}
   }
   // A road must match its full name, not an arbitrary substring or a shorter road prefix.
-  const roadText=adminKey(body).replace(/^[\u4e00-\u9fff]{1,6}[村里](?:\d+鄰)?(?=.+[路街道])/u,"");
-  let roadMatches=[];
+  const normalizedBody=adminKey(body);
+  const village=[...Object.keys(admin.villages||{})].filter(v=>normalizedBody.startsWith(v)).sort((a,b)=>b.length-a.length)[0]||"";
+  const villageMatches=village?(admin.villages[village]||[]):[];
+  const roadText=village?normalizedBody.slice(village.length).replace(/^\d+鄰/u,""):normalizedBody;
+  let roadMatches=[],roadKey="";
   for(let i=Math.min(roadText.length,40);i>0;i--){
     const tail=roadText.slice(i);
     if(!/^(?:\d|[零一二三四五六七八九十百千]|臨|附)/u.test(tail))continue;
-    if(admin.roads[roadText.slice(0,i)]){roadMatches=admin.roads[roadText.slice(0,i)];break}
+    if(admin.roads[roadText.slice(0,i)]){roadKey=roadText.slice(0,i);roadMatches=admin.roads[roadKey];break}
   }
-  const narrowed=roadMatches.length?all.filter(a=>roadMatches.includes(a)):all;
+  const byVillage=villageMatches.length?all.filter(a=>villageMatches.includes(a)):all;
+  const byRoad=roadMatches.length?byVillage.filter(a=>roadMatches.includes(a)):byVillage;
+  const narrowed=all.length===1?all:byVillage.length===1?byVillage:byRoad;
   // A unique named district is valid even where road/locality information is absent.
   const choices=city&&district?[city+district]:narrowed;
   const completed=choices.length===1&&(!city||!district);
   const prefix=choices.length===1?choices[0]:city+district;
   const resolvedCity=CITIES.find(c=>prefix.startsWith(c))||city;
+  const official=choices.length===1&&roadKey?admin.road_spellings?.[roadKey]?.[prefix]:null;
+  if(official){const offset=body.length-roadText.length;body=body.slice(0,offset)+official+body.slice(offset+roadKey.length)}
   return {city:resolvedCity,district:prefix.slice(resolvedCity.length),body,base:prefix+body,completed,adminCandidates:choices.length>1&&(city||district||roadMatches.length)?choices:[],originalIncomplete:!city||!district};
 }
 export function prepare(raw,meta){

@@ -4,6 +4,7 @@ import {prepare,match} from "../web/engine.mjs";
 const admin=JSON.parse(readFileSync("_site/data/admin.json","utf8"));
 const meta={admin,total:0,cities:{},sources:[]};
 assert.equal(Object.keys(admin.districts).length,22);
+assert.ok(Object.keys(admin.villages).length>4000);
 const cases=[
  ["南區台中路100號","臺中市南區台中路100號"],
  ["臺南市文成路765號","臺南市北區文成路765號"],
