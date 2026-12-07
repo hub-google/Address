@@ -24,7 +24,7 @@ class OfficialBoundaryFallbackTests(unittest.TestCase):
     @patch("quality_audit.download")
     def test_no_source_does_not_claim_verified(self, download, boundaries):
         download.side_effect=PermissionError("403")
-        with self.assertRaisesRegex(ValueError,"all official boundary sources failed"):
+        with self.assertRaisesRegex(ValueError,"all official boundary sources and checksum-verified NLSC mirror failed"):
             verified_boundaries()
         boundaries.assert_not_called()
 
