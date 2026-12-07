@@ -10,13 +10,22 @@ def bucket(body):
     return f"{h&4095:03x}"
 def build(db_path,report_path,site):
     site=Path(site);shutil.copytree("web",site,dirs_exist_ok=True)
+    # Version assets by content; do not let an old browser module survive a new release.
+    engine=site/"engine.mjs"
+    ev=hashlib.sha256(engine.read_bytes()).hexdigest()[:16]
+    app=site/"app.mjs"
+    app.write_text(app.read_text(encoding="utf-8").replace("./engine.mjs",f"./engine.mjs?v={ev}"),encoding="utf-8")
+    av=hashlib.sha256(app.read_bytes()).hexdigest()[:16]
+    cv=hashlib.sha256((site/"style.css").read_bytes()).hexdigest()[:16]
+    index=site/"index.html"
+    index.write_text(index.read_text(encoding="utf-8").replace("./app.mjs",f"./app.mjs?v={av}").replace("./style.css",f"./style.css?v={cv}"),encoding="utf-8")
     report=json.loads(Path(report_path).read_text(encoding="utf-8"))
     revision=hashlib.sha256(Path(report_path).read_bytes()).hexdigest()[:16]
     target=site/"data"/revision;target.mkdir(parents=True,exist_ok=True)
     eligible={s["source"]["page"] for s in report["sources"] if s["status"] in ("imported","partial_imported") and s["source"].get("license","").startswith("政府資料開放授權條款")}
     conn=sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro",uri=True)
     if conn.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise ValueError("corrupt database")
-    counts={c:0 for c in CITIES};sources=[];source_index={};buckets=set();example=None
+    counts={c:0 for c in CITIES};sources=[];source_index={};buckets=set()
     # Stream to disk with a small open-file cache; avoid holding all Taiwan addresses in RAM.
     import functools
     temp=target.parent/"temp";temp.mkdir(exist_ok=True)
@@ -37,10 +46,6 @@ def build(db_path,report_path,site):
             if a!=prev:counts[city]+=1;prev=a
             k=bucket(body);buckets.add(k)
             write(k,json.dumps([body,a,lon,lat,source_index[item]],ensure_ascii=False,separators=(",",":")))
-            if example is None:
-                # The demo must have exactly one distinct licensed coordinate.
-                n=conn.execute("SELECT COUNT(*) FROM (SELECT DISTINCT longitude,latitude FROM address WHERE normalized=? AND precision='doorplate')",(a,)).fetchone()[0]
-                if n==1:example=a
     finally:
         for f in handles.values():f.close()
         conn.close()
@@ -53,11 +58,11 @@ def build(db_path,report_path,site):
             out.write("]")
     shutil.rmtree(temp)
     total=sum(counts.values())
-    if not total or not example:raise ValueError("No licensed verified doorplates; refusing empty deployment")
-    manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),example=example,generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"]} for s in report["sources"] if s["status"] in ("imported","partial_imported") and s.get("rejected",0)>0])
+    if not total:raise ValueError("No licensed verified doorplates; refusing empty deployment")
+    manifest=dict(revision=revision,total=total,cities=counts,sources=sources,buckets=sorted(buckets),generated_at=report["generated_at"],partial_sources=[{"city":s["city"],"accepted":s["accepted"],"rejected":s["rejected"]} for s in report["sources"] if s["status"] in ("imported","partial_imported") and s.get("rejected",0)>0])
     (site/"data"/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     size=sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     if size>900*1024**2:raise ValueError("Pages size limit; requires finer external data storage")
-    print("PAGES_DATA "+json.dumps({"total":total,"cities":counts,"bytes":size,"example":example},ensure_ascii=False),flush=True)
+    print("PAGES_DATA "+json.dumps({"total":total,"cities":counts,"bytes":size},ensure_ascii=False),flush=True)
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--db",default="data/address.sqlite");p.add_argument("--report",default="data/real-report.json");p.add_argument("--site",default="_site");a=p.parse_args();build(a.db,a.report,a.site)

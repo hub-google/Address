@@ -41,7 +41,7 @@ const browser=await chromium.launch({headless:true});
 try{
   const page=await browser.newPage({acceptDownloads:true});
   await page.goto(site);
-  await page.locator("#example").waitFor({state:"visible"});
+  await page.locator('#coverage[data-ready="true"]').waitFor();assert.equal(await page.locator("#example").count(),0);
   const expected=[];
   for(const [i,row] of actual.entries()){
     const raw=fullwidth(row[1]);
