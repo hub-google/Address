@@ -16,7 +16,8 @@ from address import CITIES
 COUNT_SOURCE="https://data.gov.tw/dataset/177733"
 COUNT_URL="https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/3590D7B3-4CF3-4540-A0E6-05C126C3478C/resource/DA535AAA-10FE-43D5-B3F7-224398B2DC2D/download"
 BOUND_SOURCE="https://data.gov.tw/dataset/7441"
-BOUND_URL="https://www.tgos.tw/tgos/VirtualDir/Product/3fe61d4a-ca23-4f45-8aca-4a536f40f290/%E9%84%89%28%E9%8E%AE%E3%80%81%E5%B8%82%E3%80%81%E5%8D%80%29%E7%95%8C%E7%B7%9A1140318.zip"
+BOUND_URL="https://maps.nlsc.gov.tw/download/%E9%84%89%E9%8E%AE%E5%B8%82%E5%8D%80%E7%95%8C%E7%B7%9A%28TWD97%E7%B6%93%E7%B7%AF%E5%BA%A6%29.zip"
+BOUND_FALLBACK="https://www.tgos.tw/tgos/VirtualDir/Product/3fe61d4a-ca23-4f45-8aca-4a536f40f290/%E9%84%89%28%E9%8E%AE%E3%80%81%E5%B8%82%E3%80%81%E5%8D%80%29%E7%95%8C%E7%B7%9A1140318.zip"
 def text(s):return str(s or "").strip().replace("台","臺")
 def download(url):
     r=requests.get(url,timeout=(20,120));r.raise_for_status();return r.content
@@ -60,21 +61,42 @@ def boundaries(raw):
                 if not geo.is_empty:out[(city,district)].append(geo)
     if len(out)<368 or len({c for c,d in out})!=22:raise ValueError("incomplete nationwide boundary data")
     return {k:unary_union(v) for k,v in out.items()}
+def verified_boundaries():
+    """Only accept the official NLSC SHP when geometry, CRS and 22 counties verify."""
+    failures=[]
+    for url in (BOUND_URL, BOUND_FALLBACK):
+        try:
+            raw=download(url)
+            geo=boundaries(raw)
+            return geo,url,hashlib.sha256(raw).hexdigest()
+        except Exception as exc:
+            failures.append(url+": "+str(exc)[:160])
+    raise ValueError("all official boundary sources failed: "+"; ".join(failures))
+
 def main():
+    import sys
+    if "--boundaries-only" in sys.argv:
+        result,url,digest=verified_boundaries()
+        print("OFFICIAL_BOUNDARIES_VERIFIED "+json.dumps({"districts":len(result),"counties":len({c for c,_ in result}),"url":url,"sha256":digest},ensure_ascii=False),flush=True)
+        return
     root=Path("data")
     report=json.loads((root/"real-report.json").read_text(encoding="utf-8"))
     official={};geo={};warnings=[]
     external={}
-    for label,url,fn,source in (("official_counts",COUNT_URL,counts,COUNT_SOURCE),("district_boundaries",BOUND_URL,boundaries,BOUND_SOURCE)):
+    for label,source in (("official_counts",COUNT_SOURCE),("district_boundaries",BOUND_SOURCE)):
         try:
-            raw=download(url);result=fn(raw)
-            external[label]={"source":source,"sha256":hashlib.sha256(raw).hexdigest(),"status":"verified","entries":len(result)}
-            if label=="official_counts":official=result
-            else:geo=result
+            if label=="official_counts":
+                raw=download(COUNT_URL);result=counts(raw);url=COUNT_URL;digest=hashlib.sha256(raw).hexdigest()
+                official=result
+            else:
+                result,url,digest=verified_boundaries()
+                geo=result
+            external[label]={"source":source,"download_url":url,"sha256":digest,"status":"verified","entries":len(result)}
         except Exception as err:
-            warnings.append(label+": "+str(err)[:220])
-            external[label]={"source":source,"status":"unavailable","error":str(err)[:220]}
-    # The 0.0025 degree buffer is only a conservative review flag (~250m), not a survey tolerance.
+            warnings.append(label+": "+str(err)[:350])
+            external[label]={"source":source,"status":"unavailable","error":str(err)[:350]}
+    # TWD97 geographic boundaries differ from WGS84 by much less than this conservative buffer.
+    # Buffer is only a review flag (~250m), not a claim of survey precision.
     buffered={k:v.buffer(.0025) for k,v in geo.items()}
     sources={s["city"]:s for s in report["sources"]}
     cities={}
