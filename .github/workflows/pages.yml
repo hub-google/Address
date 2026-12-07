@@ -5,6 +5,8 @@ on:
     paths:
       - 'web/**'
       - 'build_pages.py'
+      - 'build_admin.py'
+      - 'tests/admin-normalization.mjs'
       - 'real_data.py'
       - 'sources/catalog.json'
       - 'tests/pages-smoke.mjs'
@@ -79,7 +81,10 @@ jobs:
           path: data/real-report.json
           retention-days: 7
       - name: 產生網站門牌索引
-        run: python build_pages.py
+        run: |
+          python build_pages.py
+          python build_admin.py
+          node tests/admin-normalization.mjs
       - name: 安裝固定版本Excel解析元件
         run: |
           mkdir -p _site/vendor
@@ -153,6 +158,7 @@ jobs:
           npm install --no-save playwright@1.51.1
           npx playwright install --with-deps chromium
           node tests/pages-smoke.mjs
+          node tests/admin-normalization.mjs
           node tests/dirty-address-audit.mjs
       - name: 正式網站下載的四欄Excel與CSV
         uses: actions/upload-artifact@v4

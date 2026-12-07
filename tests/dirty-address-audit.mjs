@@ -8,7 +8,7 @@ import * as current from "../web/engine.mjs";
 import * as X from "../_site/vendor/xlsx.mjs";
 const root="test-evidence";mkdirSync(root,{recursive:true});
 const cases=JSON.parse(readFileSync(root+"/cases.json","utf8"));
-const manifest=JSON.parse(readFileSync("_site/data/manifest.json","utf8"));
+const manifest=JSON.parse(readFileSync("_site/data/manifest.json","utf8"));manifest.admin=JSON.parse(readFileSync("_site/data/admin.json","utf8"));
 const shards=new Map();
 function rows(key){if(!manifest.buckets.includes(key))return [];if(!shards.has(key))shards.set(key,JSON.parse(gunzipSync(readFileSync("_site/data/"+manifest.revision+"/"+key+".json.gz")).toString("utf8")));return shards.get(key)}
 function km(lat,lon,x,y){const r=Math.PI/180,a=Math.sin((x-lat)*r/2)**2+Math.cos(lat*r)*Math.cos(x*r)*Math.sin((y-lon)*r/2)**2;return 6371000*2*Math.asin(Math.min(1,Math.sqrt(a)))}
@@ -25,7 +25,7 @@ const book=X.utils.book_new();X.utils.book_append_sheet(book,X.utils.aoa_to_shee
 const input=[["地址"],...cases.map(c=>[c.raw])];writeFileSync(root+"/110-input.csv",current.csvText(input));
 const inputBook=X.utils.book_new();X.utils.book_append_sheet(inputBook,X.utils.aoa_to_sheet(input),"地址");writeFileSync(root+"/110-input.xlsx",Buffer.from(X.write(inputBook,{type:"array",bookType:"xlsx"})));
 const server=process.env.SITE_URL?null:spawn("python",["-m","http.server","8766","--bind","127.0.0.1","--directory","_site"],{stdio:"ignore"});let browser;const site=process.env.SITE_URL||"http://127.0.0.1:8766/";
-const summary={site,total:cases.length,cities:22,before:{},after:{}};
+const summary={site,total:cases.length,cities:22,before:{},after:{},normalization:{before:records.filter(r=>r.before.correct).length,after:records.filter(r=>r.after.correct).length,byCity:Object.fromEntries([...new Set(cases.map(c=>c.city))].map(c=>[c,records.filter(r=>r.city===c&&r.after.correct).length]))}};
 for(const key of ["before","after"])for(const row of records)summary[key][row[key].reason]=(summary[key][row[key].reason]||0)+1;
 writeFileSync(root+"/summary.json",JSON.stringify(summary,null,2));writeFileSync(root+"/results.json",JSON.stringify(records,null,2));
 try{
