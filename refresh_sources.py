@@ -14,6 +14,18 @@ GOOD={"imported","partial_imported"}
 # Scope guard: rough geographic envelope only; authoritative district names are also required.
 BOUNDS={"金門縣":(118.10,118.60,24.35,24.62),"澎湖縣":(119.10,119.95,23.12,23.89),"連江縣":(119.85,120.55,25.85,26.45),"臺東縣":(120.60,122.00,21.85,23.55),"基隆市":(121.60,121.86,25.03,25.25),"新竹市":(120.83,121.09,24.68,24.89),"南投縣":(120.58,121.42,23.42,24.32),"雲林縣":(119.95,120.80,23.47,23.88),"彰化縣":(119.80,120.75,23.70,24.25)}
 def text(s):return unicodedata.normalize("NFKC",str(s or "")).strip()
+def source_house_number(house,spec):
+    """Source-only encoding; do not change normal user addresses or guess unknown suffixes."""
+    house=re.sub(r"\s+","",text(house))
+    # Real import diagnostics: Hsinchu County and Yunlin number fields use I-
+    # between the door number and an optional explicit floor. OA's published
+    # conform independently separates the leading number from its unit.
+    if spec["city"] in ("新竹縣","雲林縣") and "I-" in house:
+        m=re.fullmatch(r"([0-9]+(?:之[0-9]+)?)(?:號)?I-((?:[0-9零〇一二兩三四五六七八九十百]+樓(?:之[0-9零〇一二三四五六七八九十]+)?|地下(?:室|[0-9一二三四五六七八九十]+樓))?)",house)
+        if not m:raise ValueError("unrecognized source doorplate unit")
+        return m[1]+"號"+m[2]
+    return re.sub(r"^(\d+號(?:之\d+)?)(\d+)樓(\d+)$",r"\1\2樓之\3",house)
+
 def city_row(row,spec,m,transform):
     city=spec["city"]
     d=get(row,"行政區","鄉鎮市區名稱","district","town","townname","鄉鎮市區","鄉鎮市區代碼","TownCode","areacode","鄉鎮市區代碼(鄉鎮市區代碼)","地址-行政區域代碼")
@@ -43,9 +55,7 @@ def city_row(row,spec,m,transform):
         house=get(row,"號","號樓","number","HouseNumber","號(號)")
         if not house:raise ValueError("missing house number")
         # Source house numbers may have trailing blanks, a terminal suffix or an explicit floor.
-        house=text(house)
-        house=re.sub(r"\s+","",house)
-        house=re.sub(r"^(\d+號(?:之\d+)?)(\d+)樓(\d+)$",r"\1\2樓之\3",house)
+        house=source_house_number(house,spec)
         addr=city+district+locality+suffix(get(row,"lane","巷","巷(巷)"),"巷")+suffix(get(row,"alley","弄","弄(弄)"),"弄")+suffix(house,"號")
     addr=parse_doorplate(addr)
     if split(addr)[:2]!=(city,district):raise ValueError("district parse mismatch")

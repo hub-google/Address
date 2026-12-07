@@ -47,3 +47,16 @@ class SelectionTests(unittest.TestCase):
             oa_config("宜蘭縣")
         self.assertNotIn("headers",get.call_args_list[0].kwargs)
         self.assertEqual(get.call_args_list[1].kwargs["headers"]["Authorization"],"Bearer test-token")
+
+class SourceDoorplateEncodingTests(unittest.TestCase):
+    def test_source_delimiter(self):
+        from refresh_sources import source_house_number
+        from real_data import parse_doorplate
+        for city in ("新竹縣","雲林縣"):
+            for raw,expected in (("23I-","23號"),("２３之３I-","23之3號"),("23I-三樓","23號"),("23之3I-十一樓","23之3號")):
+                with self.subTest(city=city,raw=raw):
+                    self.assertEqual(parse_doorplate(source_house_number(raw,{"city":city})),expected)
+    def test_unknown_units_not_guessed(self):
+        from refresh_sources import source_house_number
+        with self.assertRaises(ValueError):source_house_number("23I-4",{"city":"新竹縣"})
+        self.assertEqual(source_house_number("23I-",{"city":"臺北市"}),"23I-")
