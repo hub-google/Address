@@ -17,7 +17,7 @@ try{
     const res=await fetch(url+"data/"+manifest.revision+"/"+k+".json.gz");assert.ok(res.ok);
     const b=Buffer.from(await res.arrayBuffer());const rows=JSON.parse(b[0]===31&&b[1]===139?gunzipSync(b).toString("utf8"):b.toString("utf8"));
     const groups=new Map();for(const r of rows){if(!groups.has(r[1]))groups.set(r[1],[]);groups.get(r[1]).push(r)}
-    sample=[...groups.values()].find(g=>{const r=g[0],p=prepare(r[1]);return r[1].startsWith("臺北市")&&p.valid&&p.base===r[1]&&p.body===r[0]&&bucket(p.body)===k&&new Set(g.map(x=>JSON.stringify(x.slice(2,4)))).size===1})?.[0];
+    sample=[...groups.values()].find(g=>{const r=g[0],p=prepare(r[1]);return r[1].startsWith("臺北市")&&p.district&&rows.filter(x=>x[0]===r[0]&&x[1].startsWith("臺北市")).every(x=>x[1]===r[1]&&x[2]===r[2]&&x[3]===r[3])&&p.valid&&p.base===r[1]&&p.body===r[0]&&bucket(p.body)===k&&new Set(g.map(x=>JSON.stringify(x.slice(2,4)))).size===1})?.[0];
     if(sample)break;
   }
   assert.ok(sample,"no real Taipei sample");
@@ -37,5 +37,6 @@ try{
   await page.locator("#file").setInputFiles({name:"actual.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:Buffer.from(bytes)});await page.locator("#batch").click();await batchDone();
   const csv=page.waitForEvent("download");await page.locator("#csv").click();const csvPath=await (await csv).path();const text=readFileSync(csvPath,"utf8");assert.ok(text.includes('"地址","正規化後地址","緯度","經度"'));assert.ok(text.includes(address));assert.ok(text.includes('"'+String(lat)+'","'+String(lon)+'"'));
   await page.locator("#address").fill(sampleAddress.replace(/^臺/,"台").replace(/[0-9]/g,n=>String.fromCharCode(n.charCodeAt(0)+0xfee0))+"四F之一");await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);assert.equal(await page.locator("#normalized").textContent(),sampleAddress+"4樓之1");assert.equal(await page.locator("#single-status").textContent(),"已確認門牌");assert.ok(Math.abs(Number(await page.locator("#longitude").textContent())-sample[2])<1e-10);assert.ok(Math.abs(Number(await page.locator("#latitude").textContent())-sample[3])<1e-10);console.log("TAIPEI_FLOOR_BROWSER_VERIFIED");
+  const parsed=prepare(sampleAddress);await page.locator("#address").fill(parsed.city+parsed.body+"四F之一");await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);assert.equal(await page.locator("#normalized").textContent(),sampleAddress+"4樓之1");assert.equal(await page.locator("#single-status").textContent(),"已補全地址");assert.ok(await page.locator("#warning").isVisible());assert.ok(Math.abs(Number(await page.locator("#latitude").textContent())-sample[3])<1e-10);assert.ok(Math.abs(Number(await page.locator("#longitude").textContent())-sample[2])<1e-10);console.log("REAL_INCOMPLETE_ADDRESS_VERIFIED");
   console.log("REAL_BROWSER_VERIFIED "+JSON.stringify({address,longitude:lon,latitude:lat,csv:text,total:manifest.total}));
 }finally{await browser?.close();server?.kill()}

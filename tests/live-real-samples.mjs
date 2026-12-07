@@ -10,7 +10,7 @@ const manifest=await json("data/manifest.json");
 assert.ok(manifest.total>0);
 assert.ok(manifest.cities["臺北市"]>0,"Taipei not yet published");
 const cities=Object.entries(manifest.cities).filter(([,n])=>n>0).map(([c])=>c);
-const selected=new Map(cities.map(c=>[c,[]]));
+const selected=new Map(cities.map(c=>[c,[]]));let inferredSample=null,multipleSample=null;
 // Reproducible pseudorandom shard ordering, seeded by actual published data revision.
 let seed=parseInt(manifest.revision.slice(0,8),16)>>>0;
 function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2**32}
@@ -19,6 +19,9 @@ for(let i=keys.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[keys[i],keys[j
 for(const k of keys.slice(0,Math.min(128,keys.length))){
   const r=await fetch(new URL("data/"+manifest.revision+"/"+k+".json.gz",site));assert.ok(r.ok);
   const data=Buffer.from(await r.arrayBuffer());const rows=JSON.parse(data[0]===31&&data[1]===139?gunzipSync(data).toString("utf8"):data.toString("utf8"));
+  const bodies=new Map();
+  for(const row of rows){const p=prepare(row[1]);if(!p.city||!p.district||!p.valid||p.body!==row[0])continue;const k=p.city+"|"+row[0];if(!bodies.has(k))bodies.set(k,[]);bodies.get(k).push(row)}
+  for(const group of bodies.values()){const distinct=[...new Map(group.map(r=>[JSON.stringify(r.slice(1,4)),r])).values()];if(!inferredSample&&distinct.length===1)inferredSample=distinct[0];if(!multipleSample&&distinct.length>1)multipleSample=distinct;}
   const groups=new Map();
   for(const row of rows){
     const a=row[1];if(!groups.has(a))groups.set(a,[]);groups.get(a).push(row);
@@ -56,6 +59,9 @@ try{
     expected.push([raw,row[1],row[3],row[2]]);
     if(i===0)await page.screenshot({path:"test-screenshots/01-single.png",fullPage:true});
   }
+  assert.ok(inferredSample);const ip=prepare(inferredSample[1]);await page.locator("#address").fill(ip.city+ip.body+"四F之一");await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);
+  assert.equal(await page.locator("#normalized").textContent(),inferredSample[1]+"4樓之1");assert.equal(await page.locator("#single-status").textContent(),"已補全地址");assert.ok(await page.locator("#warning").isVisible());assert.ok(Math.abs(Number(await page.locator("#latitude").textContent())-inferredSample[3])<1e-10);assert.ok(Math.abs(Number(await page.locator("#longitude").textContent())-inferredSample[2])<1e-10);await page.screenshot({path:"test-screenshots/04-inferred.png",fullPage:true});
+  if(multipleSample){const p=prepare(multipleSample[0][1]);await page.locator("#address").fill(p.city+p.body);await page.locator("#lookup").click();await page.waitForFunction(()=>!document.getElementById("lookup").disabled);assert.ok(await page.locator("#warning").isVisible());assert.ok(await page.locator("#candidates button").count()>1);await page.locator("#candidates button").last().click();const address=await page.locator("#normalized").textContent(),lat=Number(await page.locator("#latitude").textContent()),lon=Number(await page.locator("#longitude").textContent());assert.ok(multipleSample.some(r=>r[1]===address&&r[2]===lon&&r[3]===lat));await page.screenshot({path:"test-screenshots/05-ambiguous.png",fullPage:true});}
   // Check independent multi-row import paths, row order, column names and real coordinates.
   const csv="\ufeff地址\r\n"+expected.map(r=>'"'+r[0].replaceAll('"','""')+'"').join("\r\n")+"\r\n";
   async function batch(buffer,name){

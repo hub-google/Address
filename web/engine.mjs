@@ -9,7 +9,20 @@ export function clean(input){let s=String(input??"").normalize("NFKC").replace(/
 export function parts(s){const city=CITIES.find(c=>s.startsWith(c))||"";const rest=s.slice(city.length);const m=city?/^([\u4e00-\u9fff]{1,6}?[區鎮鄉市])(.+)$/.exec(rest):null;return {city,district:m?m[1]:"",body:m?m[2]:rest}}
 export function prepare(raw){const normalized=clean(raw);const m=/^(.+?號(?:之\d+)?)(地下(?:\d+樓|室)(?:之\d+)?|\d+樓(?:之\d+)?(?:\d+室)?)?$/.exec(normalized);const base=m?m[1]:normalized,floor=m?.[2]||"";const p=parts(base);return {raw,normalized,base,floor,...p,valid:normalized.length<=200&&/\d+號(?:之\d+)?$/.test(base)}}
 export function bucket(body){let h=2166136261;for(const b of new TextEncoder().encode(body)){h=Math.imul(h^b,16777619)>>>0}return (h&4095).toString(16).padStart(3,"0")}
-export function match(p,rows,meta){const out={address:p.normalized,longitude:null,latitude:null,status:"not_found",candidates:[]};if(!p.valid)return {...out,status:"invalid"};if(!meta.total)return {...out,status:"data_unavailable"};let matches=rows.filter(r=>r[0]===p.body&&(!p.city||r[1].startsWith(p.city)));if(p.city&&p.district)matches=matches.filter(r=>r[1]===p.base);else return {...out,status:matches.length?"ambiguous":"not_found",candidates:[...new Set(matches.map(r=>r[1]))].slice(0,20)};const unique=new Map(matches.map(r=>[JSON.stringify(r.slice(1,4)),r]));if(unique.size!==1)return {...out,status:unique.size?"ambiguous":(meta.cities[p.city]?"not_found":"data_unavailable"),candidates:[...new Set(matches.map(r=>r[1]))].slice(0,20)};const r=unique.values().next().value;return {...out,address:r[1]+p.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],status:"matched",precision:"doorplate"}}
+export function match(p,rows,meta){
+  const out={address:p.normalized,longitude:null,latitude:null,status:"not_found",candidates:[],warning:""};
+  if(!p.valid)return {...out,status:"invalid"};
+  if(!meta.total||(p.city&&!meta.cities[p.city]))return {...out,status:"data_unavailable"};
+  const matches=rows.filter(r=>r[0]===p.body&&(!p.city||r[1].startsWith(p.city))&&(!(p.city&&p.district)||r[1]===p.base));
+  const unique=[...new Map(matches.map(r=>[JSON.stringify(r.slice(1,4)),r])).values()];
+  if(!unique.length)return out;
+  unique.sort((a,b)=>a[1].localeCompare(b[1],"zh-TW")||a[2]-b[2]||a[3]-b[3]);
+  const candidates=unique.map(r=>({address:r[1]+p.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],precision:"doorplate"}));
+  const incomplete=!(p.city&&p.district);
+  const multiple=candidates.length>1;
+  const warning=multiple?"輸入地址有 "+candidates.length+" 個可能結果（或座標不同）。目前暫顯示第一筆，請確認或選擇其他候選。":incomplete?"原始地址缺少縣市或行政區，已依目前收錄資料補全唯一門牌；其他未收錄地區仍可能有同名地址。":"";
+  return {...out,...candidates[0],status:multiple?"ambiguous":incomplete?"inferred":"matched",warning,candidates:multiple?candidates:[]};
+}
 export const HEADERS=["地址","正規化後地址","緯度","經度"];
 function oneColumn(rows){
   if(!rows.length||String(rows[0][0]??"").replace(/^\ufeff/,"").trim()!=="地址"||rows[0].length!==1||rows.slice(1).some(r=>r.length>1&&r.slice(1).some(x=>String(x??"").trim()!=="")))throw Error("請使用一欄「地址」，第一列為欄名");
