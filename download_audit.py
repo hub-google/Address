@@ -59,30 +59,35 @@ def normrow(row):return {key(str(k)):str(v or "").strip() for k,v in row.items()
 def validate(p,spec):
     reports=[]
     for name,headers,rows in csv_tables(p):
-        n=valid=0; xs=[];ys=[]; districts=Counter(); points=set()
+        n=valid=0; xs=[];ys=[]; districts=Counter(); points=set(); geo=[]
+        transformer=Transformer.from_crs(spec["crs"],"EPSG:4326",always_xy=True) if spec.get("crs") else None
         for raw in rows:
             if None in raw:raise ValueError("CSV row wider than header")
             r=normrow(raw)
             if not any(r.values()):continue
             n+=1
-            district=get(r,"行政區","鄉鎮市區名稱","district","townname","鄉鎮市區","鄉鎮市區代碼","TownCode","areacode","鄉鎮市區代碼(鄉鎮市區代碼)","地址-行政區域代碼")
+            district=get(r,"行政區","鄉鎮市區名稱","district","town","townname","鄉鎮市區","鄉鎮市區代碼","TownCode","areacode","鄉鎮市區代碼(鄉鎮市區代碼)","地址-行政區域代碼")
             house=get(r,"號","號樓","number","HouseNumber","號(號)")
             address=get(r,"地址","完整地址","門牌地址","address","ADDRESSALL","全名")
-            loc=get(r,"街路段","街_路段","街或路段","街路段(街路段)","streetroadsection","road","街","地區","area","村里","village","村里(村里)")
-            x=get(r,"WGS84經度","longitude","lon","經度","x_4326","x_3826","橫座標","橫坐標","TWD97橫坐標","TWD97橫座標","橫座標(TWD97二度分帶座標)","橫座標[E 坐標]","XCoordinate","X","橫座標(橫座標)")
-            y=get(r,"WGS84緯度","latitude","lat","緯度","y_4326","y_3826","縱座標","縱坐標","TWD97縱坐標","TWD97縱座標","縱座標(TWD97二度分帶座標)","縱座標[N 坐標]","YCoordinate","Y","縱座標(縱座標)")
+            loc=get(r,"街路段","街_路段","街或路段","街路段(街路段)","streetroadsection","street","road","街","地區","area","村里","village","村里(村里)")
+            x=get(r,spec.get("longitude_field",""),"WGS84經度","longitude","lon","經度","x_4326","x_3826","橫座標","橫坐標","TWD97橫坐標","TWD97橫座標","橫座標(TWD97二度分帶座標)","橫座標[E 坐標]","XCoordinate","X","橫座標(橫座標)")
+            y=get(r,spec.get("latitude_field",""),"WGS84緯度","latitude","lat","緯度","y_4326","y_3826","縱座標","縱坐標","TWD97縱坐標","TWD97縱座標","縱座標(TWD97二度分帶座標)","縱座標[N 坐標]","YCoordinate","Y","縱座標(縱座標)")
             try:
                 a,b=float(x),float(y)
                 if not (math.isfinite(a) and math.isfinite(b)):continue
                 if not ((117<=a<=123 and 20<=b<=27) or (0<a<500000 and 2200000<b<3100000)):continue
                 if not ((address and re.search(r"[0-9０-９一二三四五六七八九十]+(?:之[0-9０-９]+)?號",address)) or (district and house and loc)):continue
+                if transformer:
+                    lon,lat=transformer.transform(a,b)
+                    if not (117<=lon<=123 and 20<=lat<=27):continue
+                    if len(geo)<1000:geo.append((lon,lat))
                 valid+=1;districts[district or spec.get("district","full-address")]+=1
                 if len(points)<10000:points.add((a,b))
                 if len(xs)<1000:xs.append(a);ys.append(b)
             except (ValueError,TypeError):continue
         ratio=valid/max(n,1)
         if n<1000 or ratio<0.90 or len(points)<100:raise ValueError("insufficient usable doorplate rows: "+json.dumps({"file":name,"rows":n,"valid":valid,"headers":headers,"points":len(points)},ensure_ascii=False))
-        reports.append({"file":name,"headers":headers,"rows":n,"valid_rows":valid,"valid_rate":ratio,"districts":dict(districts),"coordinate_range_sample":[min(xs),max(xs),min(ys),max(ys)]})
+        reports.append({"file":name,"headers":headers,"rows":n,"valid_rows":valid,"valid_rate":ratio,"districts":dict(districts),"coordinate_range_sample":[min(xs),max(xs),min(ys),max(ys)],"wgs84_range_sample":[min(x[0] for x in geo),max(x[0] for x in geo),min(x[1] for x in geo),max(x[1] for x in geo)] if geo else None})
     if not reports:raise ValueError("no data tables")
     return reports
 def main():
@@ -91,7 +96,7 @@ def main():
     ROOT.mkdir(exist_ok=True);p=ROOT/"payload"
     result={"city":a.city,"source_page":spec.get("page"),"status":"failed","attempts":[]}
     try:
-        resources=spec.get("resources") or ([{"url":spec["url"]}] if spec.get("url") else [])
+        resources=spec.get("resources") or ([{"url":spec["url"],"alternatives":spec.get("alternatives",[])}] if spec.get("url") else [])
         if spec.get("index"):
             info=fetch(spec["url"],p)
             candidates=[]
@@ -123,8 +128,26 @@ def main():
         result["valid_rows"]=sum(t["valid_rows"] for f in files for t in f["tables"])
         result["status"]="format_verified" if spec.get("crs") and spec.get("license","").startswith("政府資料開放授權") else "format_verified_crs_or_license_pending"
     except Exception as e:result["error"]=str(e)[:1600]
+    # A government-derived snapshot is a complete-city fallback, not a replacement
+    # for only one failed district file. Never claim it is the latest official edition.
+    if result["status"]!="format_verified" and spec.get("backup"):
+        result["primary_status"]=result["status"]
+        backup=spec["backup"]
+        try:
+            p.unlink(missing_ok=True)
+            info=fetch(backup["url"],p)
+            tables=validate(p,{**spec,**backup})
+            result["backup_files"]=[{**info,"tables":tables,"provenance":backup}]
+            result["backup_rows"]=sum(t["rows"] for t in tables)
+            result["backup_valid_rows"]=sum(t["valid_rows"] for t in tables)
+            result["backup_status"]="format_verified" if backup.get("crs") and spec.get("license","").startswith("政府資料開放授權") else "format_verified_license_pending"
+        except Exception as e:
+            result["backup_status"]="failed"
+            result["backup_error"]=str(e)[:1600]
+    try:
+        pass
     finally:
         p.unlink(missing_ok=True);(ROOT/"report.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
         print("DOWNLOAD_AUDIT "+json.dumps(result,ensure_ascii=False),flush=True)
-    if result["status"]!="format_verified":sys.exit(1)
+    if result["status"]!="format_verified" and result.get("backup_status")!="format_verified":sys.exit(1)
 if __name__=="__main__":main()
