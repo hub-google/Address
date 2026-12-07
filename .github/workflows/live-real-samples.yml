@@ -23,3 +23,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: 從正式門牌索引抽樣並驗收單筆及批次
         run: node tests/live-real-samples.mjs
+
+      - name: 保存正式網站真實操作截圖
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-browser-screenshots
+          path: test-screenshots/*.png
+          retention-days: 7
