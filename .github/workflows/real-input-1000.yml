@@ -1,0 +1,78 @@
+name: 1000筆真實填寫地址驗收（獨立資料）
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/real-input-1000.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: address-real-input-1000
+  cancel-in-progress: false
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests openpyxl
+      - name: 下載原始業者登錄並固定1000筆Excel
+        run: python tests/create-real-input-1000.py
+      - name: 保存Excel至Repo（不變更正式程式）
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add tests/fixtures/real-address-1000*
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m '保存1000筆真實業者登錄原始地址Excel'
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: real-address-1000-fixtures
+          path: tests/fixtures/real-address-1000*
+          if-no-files-found: error
+  test:
+    needs: sample
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 安裝Excel及瀏覽器元件
+        run: |
+          mkdir -p _site/vendor
+          npm pack https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz --silent
+          tar -xzf xlsx-0.20.3.tgz -C _site/vendor --strip-components=1 package/xlsx.mjs package/dist/cpexcel.full.mjs
+          npm install --no-save playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: 正式網站1000筆原始地址實際Excel驗收
+        run: node tests/real-input-1000-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-address-1000-results
+          path: test-evidence-real/
+          retention-days: 14
+      - name: 保存測試結果至Repo
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mkdir -p tests/fixtures/results
+          cp test-evidence-real/real-address-1000-output.xlsx tests/fixtures/results/
+          cp test-evidence-real/summary.json tests/fixtures/results/real-address-1000-summary.json
+          git add tests/fixtures/results
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m '保存1000筆真實地址網站測試結果Excel'
+          git pull --rebase origin main
+          git push origin HEAD:main
