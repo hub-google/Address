@@ -21,6 +21,11 @@ function evaluate(engine,c){
  const actualAddress=r.status==="ambiguous"?p.normalized:r.address;
  const correct=actualAddress===c.expected;
  const candidates=(r.candidates||[]).map(v=>v.address);
+ if(engine===current&&r.status==="not_found"){
+   const keys=current.queryBuckets(p,manifest);
+   const bodyRows=keys.flatMap(k=>rows(k)).filter(v=>v[1]?.startsWith(c.city)&&v[0]===p.body);
+   console.log("MISSING_DOOR_DIAGNOSTIC "+JSON.stringify({raw:c.raw,prepared:p,officialRoads:manifest.admin.roads,bodyRows:bodyRows.map(v=>v.slice(0,2))},(k,v)=>k==="officialRoads"?Object.fromEntries(Object.entries(v).filter(([name])=>p.body.startsWith(name))):v));
+ }
  const reasonableAmbiguity=r.status==="ambiguous"&&candidates.length>1&&r.latitude==null&&r.longitude==null;
  const normalization=reasonableAmbiguity?"合理多候選":correct?"正確":"失敗";
  return {status:r.status,address:r.address,exportAddress:actualAddress,lat:r.latitude,lon:r.longitude,correct,normalization,candidates,expectedAmongCandidates:candidates.includes(c.expected),meters:dist,reason:reasonableAmbiguity?"合理多候選":!manifest.cities[c.city]?"縣市尚無門牌資料":!correct?"正規化／匹配不符":dist===null?"未取得座標":dist>50?"與郵局參考點相差超過50公尺":"通過"};

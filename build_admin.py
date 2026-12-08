@@ -77,18 +77,55 @@ def main():
     rows,url,sha=road_rows()
     districts=dict(ThreadPoolExecutor(max_workers=6).map(towns,CODES.items()))
     if len(districts)!=22 or sum(map(len,districts.values()))<368:raise ValueError("incomplete nationwide district coverage")
-    roads=defaultdict(set); spellings=defaultdict(lambda:defaultdict(set))
+    roads=defaultdict(set); spellings=defaultdict(lambda:defaultdict(set)); exact_spellings=defaultdict(lambda:defaultdict(set))
     for row in rows:
         city=norm(row.get("city"));district=norm(row.get("site_id"));road=road_key(row.get("road")); original=road_spelling(row.get("road"))
         if district.startswith(city):district=district[len(city):]
         if city in districts and district in districts[city] and road:
             roads[road].add(city+district)
-            if "臺" in road:spellings[road][city+district].add(original)
+            if "臺" in road:
+                spellings[road][city+district].add(original)
+                # Preserve the pre-section-normalization spelling when it is independently unique.
+                if norm(row.get("road"))==road:
+                    exact_spellings[road][city+district].add(original)
     if len(roads)<10000:raise ValueError("insufficient road index "+str(len(roads)))
     road_cities={c for v in roads.values() for c in CITIES if any(s.startswith(c) for s in v)}
     if len(road_cities)<21:raise ValueError("road coverage too small "+str(road_cities))
+    for road,prefixes in exact_spellings.items():
+        for prefix,values in prefixes.items():
+            if len(values)==1:spellings[road][prefix]=values
     village_index=villages(districts)
     out={"districts":districts,"villages":village_index,"village_source":"https://data.gov.tw/dataset/131138","road_spellings":{r:{a:next(iter(v)) for a,v in d.items() if len(v)==1} for r,d in spellings.items()},"roads":{r:sorted(v) for r,v in sorted(roads.items())},"source":"https://data.gov.tw/dataset/35321","district_source":"https://data.gov.tw/dataset/102011","download":url,"sha256":sha}
+    # A secondary road-to-district index from actual stored doorplates supplies road names
+    # omitted by the national street list. Union, never replace, existing official choices.
+    db=Path("data/address.sqlite")
+    if db.is_file():
+        import sqlite3
+        from address import clean
+        # Use only explicit street/section followed by a door or lane; never infer a house.
+        road_re=re.compile(r"^(.+?(?:大道|路|街)(?:[零一二三四五六七八九十百0-9]+段)?)(?=(?:臨|附)?[0-9]+(?:之[0-9]+)?(?:巷|弄|衖|號))")
+        known_villages=defaultdict(set)
+        for v,prefixes in village_index.items():
+            for prefix in prefixes:known_villages[prefix].add(v)
+        seen=set()
+        with sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True) as conn:
+            for city,district,body in conn.execute("SELECT DISTINCT city,district,body FROM address WHERE precision='doorplate'"):
+                if district not in districts.get(city,[]):continue
+                prefix=city+district
+                body=norm(clean(body))
+                for v in sorted(known_villages[prefix],key=len,reverse=True):
+                    if body.startswith(v):
+                        body=re.sub(r"^\\d+鄰","",body[len(v):]);break
+                m=road_re.match(body)
+                if m:
+                    road=road_key(m[1]);seen.add((road,prefix))
+        # Only add observed segments when absent from the official list entirely;
+        # never change an already published official road's administrative choices.
+        supplements=defaultdict(set)
+        for road,prefix in seen:
+            if road not in out["roads"]:supplements[road].add(prefix)
+        out["doorplate_roads"]={r:sorted(p) for r,p in supplements.items()}
+        print("DOORPLATE_ROAD_INDEX "+json.dumps({"roads":len(supplements),"pairs":sum(map(len,supplements.values()))}),flush=True)
     p=Path("_site/data/admin.json");p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(out,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     print("ADMIN_INDEX "+json.dumps({"cities":len(districts),"districts":sum(map(len,districts.values())),"roads":len(roads),"road_cities":len(road_cities),"bytes":p.stat().st_size},ensure_ascii=False),flush=True)
 if __name__=="__main__":main()

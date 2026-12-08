@@ -31,7 +31,11 @@ function adminInfo(base,admin,postalCode=""){
   for(let i=Math.min(roadText.length,40);i>0;i--){
     const tail=roadText.slice(i);
     if(!doorTail(tail))continue;
-    if(admin.roads[roadText.slice(0,i)]){roadKey=roadText.slice(0,i);roadMatches=admin.roads[roadKey];break}
+    if(admin.roads[roadText.slice(0,i)]||admin.doorplate_roads?.[roadText.slice(0,i)]){
+      roadKey=roadText.slice(0,i);
+      roadMatches=admin.roads[roadKey]||admin.doorplate_roads[roadKey];
+      break
+    }
   }
   const byVillage=villageMatches.length?all.filter(a=>villageMatches.includes(a)):all;
   // Only a district-scoped postal spelling with a single verified target may repair text.

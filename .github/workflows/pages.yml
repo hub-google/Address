@@ -103,6 +103,7 @@ jobs:
           node tests/postal-zip-trial.mjs
           node tests/postal-existing-doors.mjs
           node tests/dirty-address-audit.mjs
+          node -e 'const s=require("./test-evidence/summary.json"); if(s.normalization.afterBreakdown.correct<107) throw Error("原107筆正規化基準退化，禁止發布")'
       - name: 保存完整110筆案例、實際輸出與截圖
         if: always()
         uses: actions/upload-artifact@v4
