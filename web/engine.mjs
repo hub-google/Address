@@ -25,13 +25,29 @@ function adminInfo(base,admin){
   const village=[...Object.keys(admin.villages||{})].filter(v=>normalizedBody.startsWith(v)).sort((a,b)=>b.length-a.length)[0]||"";
   const villageMatches=village?(admin.villages[village]||[]):[];
   const roadText=village?normalizedBody.slice(village.length).replace(/^\d+鄰/u,""):normalizedBody;
-  let roadMatches=[],roadKey="";
+  let roadMatches=[],roadKey="",postalCorrected=false;
   for(let i=Math.min(roadText.length,40);i>0;i--){
     const tail=roadText.slice(i);
     if(!/^(?:\d|[零一二三四五六七八九十百千]|臨|附)/u.test(tail))continue;
     if(admin.roads[roadText.slice(0,i)]){roadKey=roadText.slice(0,i);roadMatches=admin.roads[roadKey];break}
   }
   const byVillage=villageMatches.length?all.filter(a=>villageMatches.includes(a)):all;
+  // Only a district-scoped postal spelling with a single verified target may repair text.
+  // A real road in any plausible district takes precedence over a replacement.
+  if(!roadMatches.some(prefix=>byVillage.includes(prefix))&&admin.postal_road_aliases){
+    for(let i=Math.min(roadText.length,40);i>0;i--){
+      if(!/^(?:\d|[零一二三四五六七八九十百千]|臨|附)/u.test(roadText.slice(i)))continue;
+      const mappings=admin.postal_road_aliases[roadText.slice(0,i)];
+      if(!mappings)continue;
+      const options=Object.entries(mappings).filter(([prefix,target])=>byVillage.includes(prefix)&&(admin.roads[target]||[]).includes(prefix));
+      if(options.length===1){
+        const [prefix,target]=options[0],offset=body.length-roadText.length;
+        body=body.slice(0,offset)+(admin.road_spellings?.[target]?.[prefix]||target)+body.slice(offset+i);
+        roadMatches=[prefix];roadKey=target;postalCorrected=true;
+      }
+      if(options.length)break;
+    }
+  }
   const byRoad=roadMatches.length?byVillage.filter(a=>roadMatches.includes(a)):byVillage;
   const narrowed=all.length===1?all:byVillage.length===1?byVillage:byRoad;
   // A unique named district is valid even where road/locality information is absent.
@@ -40,7 +56,7 @@ function adminInfo(base,admin){
   const prefix=choices.length===1?choices[0]:city+district;
   const resolvedCity=CITIES.find(c=>prefix.startsWith(c))||city;
   const official=choices.length===1&&roadKey?admin.road_spellings?.[roadKey]?.[prefix]:null;
-  if(official){const offset=body.length-roadText.length;body=body.slice(0,offset)+official+body.slice(offset+roadKey.length)}
+  if(official&&!postalCorrected){const offset=body.length-roadText.length;body=body.slice(0,offset)+official+body.slice(offset+roadKey.length)}
   return {city:resolvedCity,district:prefix.slice(resolvedCity.length),body,base:prefix+body,completed,adminCandidates:choices.length>1&&(city||district||roadMatches.length)?choices:[],originalIncomplete:!city||!district};
 }
 // Alias keys are never authoritative address text. They only retrieve actual stored rows.
