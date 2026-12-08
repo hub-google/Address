@@ -20,4 +20,7 @@ assert.equal(recovered.latitude,null);
 assert.equal(recovered.status,"normalized_only");
 const conflicting={...supplemental,admin:{...supplemental.admin,doorplate_roads:{"中興路三段":["新竹縣竹東鎮","新竹縣新豐鄉"]}}};
 assert.equal(prepare("新竹縣中興路三段97號",conflicting).completed,false);
+const priority={...meta,admin:{districts:{"雲林縣":["四湖鄉"],"臺中市":["西屯區","西區"]},villages:{},roads:{"砂崙脚路":["雲林縣四湖鄉"],"臺灣大道":["臺中市西屯區","臺中市西區"]},road_spellings:{"臺灣大道":{"臺中市西屯區":"臺灣大道"}},postal_road_aliases:{"砂崙腳路":{"雲林縣四湖鄉":"砂崙脚路"}},doorplate_roads:{"砂崙腳路":["雲林縣四湖鄉"],"臺灣大道四段":["臺中市西屯區"]}}};
+assert.equal(prepare("雲林縣四湖鄉砂崙腳路1號",priority).normalized,"雲林縣四湖鄉砂崙脚路1號");
+assert.equal(prepare("臺中市西屯區台灣大道四段2147號",priority).normalized,"臺中市西屯區臺灣大道四段2147號");
 console.log("ROAD_COMPLETION_TESTS_PASSED");

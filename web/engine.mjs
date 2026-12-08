@@ -31,9 +31,9 @@ function adminInfo(base,admin,postalCode=""){
   for(let i=Math.min(roadText.length,40);i>0;i--){
     const tail=roadText.slice(i);
     if(!doorTail(tail))continue;
-    if(admin.roads[roadText.slice(0,i)]||admin.doorplate_roads?.[roadText.slice(0,i)]){
+    if(admin.roads[roadText.slice(0,i)]){
       roadKey=roadText.slice(0,i);
-      roadMatches=admin.roads[roadKey]||admin.doorplate_roads[roadKey];
+      roadMatches=admin.roads[roadKey];
       break
     }
   }
@@ -54,6 +54,14 @@ function adminInfo(base,admin,postalCode=""){
       if(options.length)break;
     }
   }
+  // Supplemental observed road sections may complete text, but cannot suppress an official postal alias.
+  if(!roadMatches.some(prefix=>byVillage.includes(prefix))&&!postalCorrected){
+    for(let i=Math.min(roadText.length,40);i>0;i--){
+      if(!doorTail(roadText.slice(i)))continue;
+      const key=roadText.slice(0,i),observed=admin.doorplate_roads?.[key]||[];
+      if(observed.some(prefix=>byVillage.includes(prefix))){roadKey=key;roadMatches=observed;break}
+    }
+  }
   const byRoad=roadMatches.length?byVillage.filter(a=>roadMatches.includes(a)):byVillage;
   const narrowed=all.length===1?all:byVillage.length===1?byVillage:byRoad;
   // A unique named district is valid even where road/locality information is absent.
@@ -69,7 +77,14 @@ function adminInfo(base,admin,postalCode=""){
   const completed=choices.length===1&&(!city||!district);
   const prefix=choices.length===1?choices[0]:city+district;
   const resolvedCity=CITIES.find(c=>prefix.startsWith(c))||city;
-  const official=choices.length===1&&roadKey?admin.road_spellings?.[roadKey]?.[prefix]:null;
+  let official=choices.length===1&&roadKey?admin.road_spellings?.[roadKey]?.[prefix]:null;
+  // The national road list often omits sections. Reuse only the verified base spelling,
+  // and retain the observed section; never infer a district from a shorter road name.
+  if(!official&&choices.length===1&&roadKey){
+    const section=/^(.+?)([零一二三四五六七八九十百千0-9]+段)$/u.exec(roadKey);
+    const base=section&&admin.road_spellings?.[section[1]]?.[prefix];
+    if(base)official=base+section[2];
+  }
   if(official&&!postalCorrected){const offset=body.length-roadText.length;body=body.slice(0,offset)+official+body.slice(offset+roadKey.length)}
   return {city:resolvedCity,district:prefix.slice(resolvedCity.length),body,base:prefix+body,completed,adminCandidates:choices.length>1&&(city||district||roadMatches.length)?choices:[],originalIncomplete:!city||!district,postalInferred};
 }
