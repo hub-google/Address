@@ -3,8 +3,20 @@ on:
   schedule:
     # Taiwan 02:23 on the 7th and 22nd, two real runs per month; no daily no-op runs.
     - cron: '23 18 6,21 * *'
+  workflow_call:
+    inputs:
+      refresh_all:
+        type: boolean
+        default: true
+      cities:
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
+      cities:
+        description: '只更新指定縣市（空白為全台）'
+        type: string
+        default: ''
       refresh_all:
         description: '重新檢查所有縣市官方來源'
         type: boolean
@@ -74,9 +86,13 @@ jobs:
       - name: 擴充各縣市真實門牌
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET_CITIES: ${{ inputs.cities }}
         run: |
           python -m unittest discover -s tests -v
-          if [ '${{ steps.hfcheck.outputs.mode }}' = 'initialize' ] || [ '${{ github.event_name }}' = 'schedule' ] || [ '${{ github.event_name }}' = 'push' ] || [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
+          if [ -n "$TARGET_CITIES" ] && [ '${{ steps.hfcheck.outputs.mode }}' = 'restore' ]; then
+            read -r -a cities <<< "$TARGET_CITIES"
+            python refresh_sources.py --refresh-all --cities "${cities[@]}"
+          elif [ '${{ steps.hfcheck.outputs.mode }}' = 'initialize' ] || [ '${{ github.event_name }}' = 'schedule' ] || [ '${{ github.event_name }}' = 'push' ] || [ '${{ inputs.refresh_all }}' = 'true' ]; then python refresh_sources.py --refresh-all; else python refresh_sources.py; fi
           python snapshot.py --published
       - name: 比對官方點位總數與全庫行政區座標品質
         run: python quality_audit.py

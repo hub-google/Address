@@ -42,7 +42,7 @@ def national_metadata():
     finally:p.unlink(missing_ok=True)
 def official_candidates(spec,metadata):
     """Prefer the registered latest official resource; accept a replacement URL only if unambiguous."""
-    group=spec.get("resources") or ([{"url":spec["url"]}] if spec.get("url") else [])
+    group=spec.get("resources") or ([{"url":spec["url"],"alternatives":spec.get("alternatives",[])}] if spec.get("url") else [])
     if spec.get("index") or spec.get("resources"):return group
     hits=metadata.get(dataset_id(spec.get("page")),[])
     urls=set()
@@ -54,7 +54,7 @@ def official_candidates(spec,metadata):
         url=next(iter(urls))
         if not group or url!=group[0]["url"]:
             # The metadata timestamp describes metadata, not the date of doorplate observations.
-            group=[{"url":url,"alternatives":[x["url"] for x in group],"discovery":"national_catalog"}]
+            group=[{"url":url,"alternatives":list(dict.fromkeys(v for x in group for v in [x["url"],*x.get("alternatives",[])] if v!=url)),"discovery":"national_catalog"}]
     return group
 def resolve_index(spec,path):
     info=retry_fetch(spec["url"],path)

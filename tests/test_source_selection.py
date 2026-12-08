@@ -53,7 +53,7 @@ class SourceDoorplateEncodingTests(unittest.TestCase):
         from refresh_sources import source_house_number
         from real_data import parse_doorplate
         for city in ("新竹縣","雲林縣"):
-            for raw,expected in (("23I-","23號"),("２３之３I-","23之3號"),("23I-三樓","23號"),("23之3I-十一樓","23之3號")):
+            for raw,expected in (("23I-","23號"),("２３之３I-","23之3號"),("23I-三樓","23號"),("23之3I-十一樓","23之3號"),("23I-2樓1","23號"),("23I-2F-1","23號"),("23I-2樓-1","23號")):
                 with self.subTest(city=city,raw=raw):
                     self.assertEqual(parse_doorplate(source_house_number(raw,{"city":city})),expected)
     def test_unknown_units_not_guessed(self):

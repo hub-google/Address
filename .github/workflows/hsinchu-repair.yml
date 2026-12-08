@@ -1,0 +1,17 @@
+name: 新竹縣門牌資料補救（一次性）
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/hsinchu-repair.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+  pages: write
+  id-token: write
+jobs:
+  repair:
+    uses: ./.github/workflows/nationwide.yml
+    with:
+      cities: 新竹縣
+      refresh_all: true

@@ -20,7 +20,10 @@ function evaluate(engine,c){
  const dist=Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)?km(c.reference_lat,c.reference_lon,r.latitude,r.longitude):null;
  const actualAddress=r.status==="ambiguous"?p.normalized:r.address;
  const correct=actualAddress===c.expected;
- return {status:r.status,address:r.address,exportAddress:actualAddress,lat:r.latitude,lon:r.longitude,correct,meters:dist,reason:!manifest.cities[c.city]?"縣市尚無門牌資料":!correct?"正規化／匹配不符":dist===null?"未取得座標":dist>50?"與郵局參考點相差超過50公尺":"通過"};
+ const candidates=(r.candidates||[]).map(v=>v.address);
+ const reasonableAmbiguity=r.status==="ambiguous"&&candidates.length>1&&r.latitude==null&&r.longitude==null;
+ const normalization=reasonableAmbiguity?"合理多候選":correct?"正確":"失敗";
+ return {status:r.status,address:r.address,exportAddress:actualAddress,lat:r.latitude,lon:r.longitude,correct,normalization,candidates,expectedAmongCandidates:candidates.includes(c.expected),meters:dist,reason:reasonableAmbiguity?"合理多候選":!manifest.cities[c.city]?"縣市尚無門牌資料":!correct?"正規化／匹配不符":dist===null?"未取得座標":dist>50?"與郵局參考點相差超過50公尺":"通過"};
 }
 const records=cases.map(c=>({...c,before:evaluate(old,c),after:evaluate(current,c)}));
 const headers=["ID","縣市","據點","測試類型","原始地址","預期地址","參考緯度","參考經度","初測狀態","初測地址","初測緯度","初測經度","初測差距(m)","初測判定","修正後狀態","修正後地址","修正後緯度","修正後經度","修正後差距(m)","修正後判定","來源"];
@@ -30,7 +33,11 @@ const input=[["地址"],...cases.map(c=>[c.raw])];writeFileSync(root+"/110-input
 const inputBook=X.utils.book_new();X.utils.book_append_sheet(inputBook,X.utils.aoa_to_sheet(input),"地址");writeFileSync(root+"/110-input.xlsx",Buffer.from(X.write(inputBook,{type:"array",bookType:"xlsx"})));
 const server=process.env.SITE_URL?null:spawn("python",["-m","http.server","8766","--bind","127.0.0.1","--directory","_site"],{stdio:"ignore"});let browser;const site=process.env.SITE_URL||"http://127.0.0.1:8766/";
 const summary={site,total:cases.length,cities:22,before:{},after:{},normalization:{before:records.filter(r=>r.before.correct).length,after:records.filter(r=>r.after.correct).length,byCity:Object.fromEntries([...new Set(cases.map(c=>c.city))].map(c=>[c,records.filter(r=>r.city===c&&r.after.correct).length]))}};
-for(const key of ["before","after"])for(const row of records)summary[key][row[key].reason]=(summary[key][row[key].reason]||0)+1;
+for(const key of ["before","after"]){
+ for(const row of records)summary[key][row[key].reason]=(summary[key][row[key].reason]||0)+1;
+ summary.normalization[key+"Breakdown"]={correct:records.filter(r=>r[key].normalization==="正確").length,ambiguous:records.filter(r=>r[key].normalization==="合理多候選").length,failed:records.filter(r=>r[key].normalization==="失敗").length};
+}
+console.log("NORMALIZATION_UNRESOLVED "+JSON.stringify(records.filter(r=>r.after.normalization!=="正確").map(r=>({raw:r.raw,expected:r.expected,status:r.after.status,classification:r.after.normalization,candidates:r.after.candidates,expectedAmongCandidates:r.after.expectedAmongCandidates}))));
 writeFileSync(root+"/summary.json",JSON.stringify(summary,null,2));writeFileSync(root+"/results.json",JSON.stringify(records,null,2));
 try{
  for(let i=0;i<60;i++){try{if((await fetch(site)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}

@@ -43,6 +43,7 @@ jobs:
           node tests/csv-parser.mjs
           node tests/floor-parser.mjs
           node tests/address-alias.mjs
+          node tests/road-completion.mjs
           python -m unittest discover -s tests -v
       - name: 透過GitHub短效身分換取HF專用Token
         env:

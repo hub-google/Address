@@ -5,11 +5,20 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import requests
-from address import CITIES
+from address import CITIES, NUM, CN, number
 CSV_URL="https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/E2EDC47D-2D3F-4EB1-878A-4DEB6160FD4C/resource/EB1B8C49-5C2A-42E0-8CC3-6B69B37DA66F/download"
 API="https://www.ris.gov.tw/rs-opendata/api/v1/datastore/ODRP049/115"
 CODES=dict(zip(CITIES,"A F H B D E C O I J K N M P Q T G U V X W Z".split()))
 def norm(s):return re.sub(r"\s+","",unicodedata.normalize("NFKC",str(s or ""))).replace("台","臺")
+def road_spelling(s):
+    value=re.sub(r"\s+","",unicodedata.normalize("NFKC",str(s or "")))
+    def section(m):
+        try:
+            n=int(number(m[1]))
+            return (CN[n] if 0<n<10 else str(n))+"段"
+        except (ValueError,TypeError):return m[0]
+    return re.sub("("+NUM+r")段$",section,value)
+def road_key(s):return road_spelling(s).replace("台","臺")
 def get(url,**kw):
     r=requests.get(url,timeout=(15,90),**kw);r.raise_for_status();return r
 def road_rows():
@@ -70,7 +79,7 @@ def main():
     if len(districts)!=22 or sum(map(len,districts.values()))<368:raise ValueError("incomplete nationwide district coverage")
     roads=defaultdict(set); spellings=defaultdict(lambda:defaultdict(set))
     for row in rows:
-        city=norm(row.get("city"));district=norm(row.get("site_id"));road=norm(row.get("road")); original=re.sub(r"\s+","",unicodedata.normalize("NFKC",str(row.get("road") or "")))
+        city=norm(row.get("city"));district=norm(row.get("site_id"));road=road_key(row.get("road")); original=road_spelling(row.get("road"))
         if district.startswith(city):district=district[len(city):]
         if city in districts and district in districts[city] and road:
             roads[road].add(city+district)

@@ -7,6 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import requests
+from build_admin import road_key
 
 SOURCE="https://data.gov.tw/dataset/158970"
 URL="https://www.post.gov.tw/post/download/%E8%B7%AF%E8%A1%97%E5%90%8D%E6%9B%BF%E4%BB%A3%E5%AD%97%E5%B0%8D%E7%85%A7%E6%AA%94.ods"
@@ -45,6 +46,7 @@ def parse(raw,admin):
             continue
         if len(row)<=max(header.values()):rejected+=1;continue
         city,district,alias,official=(row[header[k]] for k in required)
+        alias,official=road_key(alias),road_key(official)
         if district.startswith(city):district=district[len(city):]
         prefix=city+district
         if (district not in admin["districts"].get(city,[]) or not alias or not official or alias==official

@@ -228,7 +228,10 @@
     "source": "新竹縣政府民政處",
     "version": "2026-03-05",
     "crs": null,
-    "license": "政府資料開放授權條款第1版"
+    "license": "政府資料開放授權條款第1版",
+    "alternatives": [
+      "https://ws.hsinchu.gov.tw/001/Upload/1/opendata/8774/2663/03e34b18-f513-46f5-a561-6940cac83712.xlsx"
+    ]
   },
   {
     "city": "彰化縣",

@@ -21,6 +21,10 @@ def source_house_number(house,spec):
     # between the door number and an optional explicit floor. OA's published
     # conform independently separates the leading number from its unit.
     if spec["city"] in ("新竹縣","雲林縣") and "I-" in house:
+        # Unambiguous explicit floor/unit variants only. Bare digits after I- stay rejected.
+        house=re.sub(r"(I-[0-9]+)[fF](?:[-之]([0-9]+))?$",lambda m:m[1]+"樓"+("之"+m[2] if m[2] else ""),house)
+        house=re.sub(r"(I-[0-9]+樓)(?:[-－]?)([0-9]+)$",r"\1之\2",house)
+        house=re.sub(r"(I-[0-9]+樓)-([0-9]+)$",r"\1之\2",house)
         m=re.fullmatch(r"([0-9]+(?:之[0-9]+)?)(?:號)?I-((?:[0-9零〇一二兩三四五六七八九十百]+樓(?:之[0-9零〇一二三四五六七八九十]+)?|地下(?:室|[0-9一二三四五六七八九十]+樓))?)",house)
         if not m:raise ValueError("unrecognized source doorplate unit")
         return m[1]+"號"+m[2]
@@ -122,7 +126,9 @@ def import_files(spec,files,folder,prior_count):
             raise ValueError("county district coverage incomplete: "+json.dumps({"missing":sorted(missing),"extra":sorted(districts-known)},ensure_ascii=False))
         if prior_count and distinct<prior_count*.90:raise ValueError("new dataset would lose >10% of previous unique doorplates")
         db.commit()
-        return {"city":spec["city"],"source":spec,"status":"partial_imported" if missing else "imported","missing_districts":sorted(missing),"accepted":ok,"rejected":n-ok,"distinct":distinct,"parse_rate":ok/n,"files":files,"file_validation":per_file,"errors":dict(errors.most_common(20)),"districts":sorted(districts),"county_db":str(path)}
+        if rejected_patterns:
+            print("IMPORT_REJECT_PATTERNS "+json.dumps({"city":spec["city"],"patterns":[[list(k),v] for k,v in rejected_patterns.most_common(50)]},ensure_ascii=False),flush=True)
+        return {"city":spec["city"],"source":spec,"status":"partial_imported" if missing else "imported","missing_districts":sorted(missing),"accepted":ok,"rejected":n-ok,"distinct":distinct,"parse_rate":ok/n,"files":files,"file_validation":per_file,"errors":dict(errors.most_common(20)),"rejected_patterns":[{"reason":k[0],"pattern":k[1],"count":v} for k,v in rejected_patterns.most_common(50)],"districts":sorted(districts),"county_db":str(path)}
     finally:db.close()
 def choose(spec,old,prior_count,metadata,full=False):
     city=spec["city"];folder=ROOT/"raw"/city;folder.mkdir(parents=True,exist_ok=True)

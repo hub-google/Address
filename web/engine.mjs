@@ -9,6 +9,8 @@ export function clean(input){let s=String(input??"").normalize("NFKC").replace(/
 export function parts(s){const city=CITIES.find(c=>s.startsWith(c))||"";const rest=s.slice(city.length);const m=city?new RegExp("^([\\u4e00-\\u9fff]{1,6}?"+(city.endsWith("市")?"區":"[鎮鄉市]")+")(.+)$","u").exec(rest):null;return {city,district:m?m[1]:"",body:m?m[2]:rest}}
 // Keep text completion independent of coordinate availability.
 function adminKey(s){return s.replaceAll("台","臺")}
+// A road prefix must be followed by an actual door/lane token, not another section.
+function doorTail(s){return /^(?:臨|附)?\d+(?:之\d+)?(?:[、,，]\d+(?:之\d+)?)*(?:巷|弄|衖|號)/u.test(s)}
 function adminInfo(base,admin,postalCode=""){
   const city=CITIES.find(c=>base.startsWith(c))||"";
   const rest=base.slice(city.length);
@@ -28,7 +30,7 @@ function adminInfo(base,admin,postalCode=""){
   let roadMatches=[],roadKey="",postalCorrected=false;
   for(let i=Math.min(roadText.length,40);i>0;i--){
     const tail=roadText.slice(i);
-    if(!/^(?:\d|[零一二三四五六七八九十百千]|臨|附)/u.test(tail))continue;
+    if(!doorTail(tail))continue;
     if(admin.roads[roadText.slice(0,i)]){roadKey=roadText.slice(0,i);roadMatches=admin.roads[roadKey];break}
   }
   const byVillage=villageMatches.length?all.filter(a=>villageMatches.includes(a)):all;
@@ -36,7 +38,7 @@ function adminInfo(base,admin,postalCode=""){
   // A real road in any plausible district takes precedence over a replacement.
   if(!roadMatches.some(prefix=>byVillage.includes(prefix))&&admin.postal_road_aliases){
     for(let i=Math.min(roadText.length,40);i>0;i--){
-      if(!/^(?:\d|[零一二三四五六七八九十百千]|臨|附)/u.test(roadText.slice(i)))continue;
+      if(!doorTail(roadText.slice(i)))continue;
       const mappings=admin.postal_road_aliases[roadText.slice(0,i)];
       if(!mappings)continue;
       const options=Object.entries(mappings).filter(([prefix,target])=>byVillage.includes(prefix)&&(admin.roads[target]||[]).includes(prefix));
