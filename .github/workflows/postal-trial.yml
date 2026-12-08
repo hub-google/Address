@@ -1,0 +1,40 @@
+name: 郵政全國地址正規化試驗（不部署）
+on:
+  push:
+    branches: [postal-normalization-trial]
+    paths:
+      - 'postal_admin.py'
+      - 'web/engine.mjs'
+      - '.github/workflows/postal-trial.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install requests
+      - name: 還原既有正式門牌索引
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 47801554875 --name address-site-build --dir _site
+          gh run download 47801554875 --name production-110-evidence --dir test-evidence
+          git show cdf30c6e082fcdc9c3d44c538a5ab2c34bd37b2d:web/engine.mjs > tests/postal-before.mjs
+      - name: 下載及解析郵政開放替代字對照檔
+        run: python postal_admin.py
+      - name: 同一份110筆資料前後比較以及實際門牌別名測試
+        run: node tests/postal-trial.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: postal-trial-results
+          path: test-evidence/postal-trial.json
