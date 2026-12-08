@@ -36,7 +36,9 @@ for(const [alias,mappings] of Object.entries(admin.postal_road_aliases||{})){
     const truth=evaluate(old,original,prefix+target+n+"號");
     if(truth.latitude===null||truth.longitude===null)continue;
     const a=evaluate(next,proposed,prefix+alias+n+"號");
-    assert.equal(a.address,truth.address);assert.equal(a.latitude,truth.latitude);assert.equal(a.longitude,truth.longitude);
+    const existing=evaluate(old,original,prefix+alias+n+"號");
+    const expectedResult=["matched","inferred","ambiguous"].includes(existing.status)?existing:truth;
+    assert.equal(a.address,expectedResult.address);assert.equal(a.latitude,expectedResult.latitude);assert.equal(a.longitude,expectedResult.longitude);
     coords++;if(extra.length<10)extra.push({raw:prefix+alias+n+"號",result:a});break;
   }
  }

@@ -12,6 +12,7 @@ on:
       - "build_pages.py"
       - "build_admin.py"
       - "postal_admin.py"
+      - "postal_districts.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
@@ -73,6 +74,7 @@ jobs:
         run: |
           python build_admin.py
           python postal_admin.py
+          python postal_districts.py
           python build_pages.py
           python -c 'import json; a=json.load(open("data/real-report.json")); b=json.load(open("_site/data/manifest.json")); assert a["cities"]==b["cities"], "網站索引與資料庫筆數不同"'
           node tests/admin-normalization.mjs
@@ -97,6 +99,8 @@ jobs:
         run: |
           python tests/create-dirty-cases.py
           node tests/postal-trial.mjs
+          node tests/postal-zip-trial.mjs
+          node tests/postal-existing-doors.mjs
           node tests/dirty-address-audit.mjs
       - name: 保存完整110筆案例、實際輸出與截圖
         if: always()

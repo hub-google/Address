@@ -9,7 +9,7 @@ export function clean(input){let s=String(input??"").normalize("NFKC").replace(/
 export function parts(s){const city=CITIES.find(c=>s.startsWith(c))||"";const rest=s.slice(city.length);const m=city?new RegExp("^([\\u4e00-\\u9fff]{1,6}?"+(city.endsWith("市")?"區":"[鎮鄉市]")+")(.+)$","u").exec(rest):null;return {city,district:m?m[1]:"",body:m?m[2]:rest}}
 // Keep text completion independent of coordinate availability.
 function adminKey(s){return s.replaceAll("台","臺")}
-function adminInfo(base,admin){
+function adminInfo(base,admin,postalCode=""){
   const city=CITIES.find(c=>base.startsWith(c))||"";
   const rest=base.slice(city.length);
   const known=city?(admin.districts[city]||[]):Object.values(admin.districts).flat();
@@ -51,13 +51,21 @@ function adminInfo(base,admin){
   const byRoad=roadMatches.length?byVillage.filter(a=>roadMatches.includes(a)):byVillage;
   const narrowed=all.length===1?all:byVillage.length===1?byVillage:byRoad;
   // A unique named district is valid even where road/locality information is absent.
-  const choices=city&&district?[city+district]:narrowed;
+  let choices=city&&district?[city+district]:narrowed;
+  // Postal sorting codes are not a proof of administrative borders.
+  // Only use them as a disambiguation hint for an independently known street/village.
+  let postalInferred=false;
+  if(choices.length>1&&(roadMatches.length||villageMatches.length)&&postalCode){
+    const allowed=admin.postal_districts?.[postalCode]||[];
+    const reduced=choices.filter(p=>allowed.includes(p));
+    if(reduced.length===1){choices=reduced;postalInferred=true}
+  }
   const completed=choices.length===1&&(!city||!district);
   const prefix=choices.length===1?choices[0]:city+district;
   const resolvedCity=CITIES.find(c=>prefix.startsWith(c))||city;
   const official=choices.length===1&&roadKey?admin.road_spellings?.[roadKey]?.[prefix]:null;
   if(official&&!postalCorrected){const offset=body.length-roadText.length;body=body.slice(0,offset)+official+body.slice(offset+roadKey.length)}
-  return {city:resolvedCity,district:prefix.slice(resolvedCity.length),body,base:prefix+body,completed,adminCandidates:choices.length>1&&(city||district||roadMatches.length)?choices:[],originalIncomplete:!city||!district};
+  return {city:resolvedCity,district:prefix.slice(resolvedCity.length),body,base:prefix+body,completed,adminCandidates:choices.length>1&&(city||district||roadMatches.length)?choices:[],originalIncomplete:!city||!district,postalInferred};
 }
 // Alias keys are never authoritative address text. They only retrieve actual stored rows.
 export function aliasBody(body,prefix,admin){
@@ -76,14 +84,26 @@ function villageOf(body,prefix,admin){
   for(let n=Math.min(12,s.length-1);n>1;n--)if((admin?.villages?.[s.slice(0,n)]||[]).includes(prefix))return s.slice(0,n);
   return "";
 }
-export function prepare(raw,meta){
+function prepareCore(raw,meta){
+  const postalInput=String(raw??"").normalize("NFKC").replace(/\s+/gu,"").replace(/^(?:地址|住址|通訊地址)[:：]/u,"");
+  const postalCode=/^\((?:郵遞區號)?(\d{3})(?:\d{2,3})?\)(?=[\u3400-\u9fff])/u.exec(postalInput)?.[1]||/^(\d{3})(?:\d{2,3})?(?=[\u3400-\u9fff])/u.exec(postalInput)?.[1]||"";
   const cleaned=clean(raw);
   const m=/^(.+?號(?:之\d+)?)(地下(?:\d+樓|室)(?:之\d+)?|\d+樓(?:之\d+)?(?:\d+室)?)?$/.exec(cleaned);
   const base=m?m[1]:cleaned,floor=m?.[2]||"";
-  const p=meta?.admin?adminInfo(base,meta.admin):parts(base);
+  const p=meta?.admin?adminInfo(base,meta.admin,postalCode):parts(base);
   if(!meta?.admin&&!p.city&&meta?.districts){const d=Object.values(meta.districts).flat().sort((a,b)=>b.length-a.length).find(d=>base.startsWith(d)&&base.length>d.length);if(d){p.district=d;p.body=base.slice(d.length)}}
   const finalBase=p.base??base;
   return {raw,base:finalBase,floor,...p,normalized:finalBase+floor,valid:cleaned.length<=200&&/\d+號(?:之\d+)?$/.test(base)};
+}
+export function prepare(raw,meta){
+  const corrected=prepareCore(raw,meta);
+  if(meta?.admin?.postal_road_aliases){
+    const original=prepareCore(raw,{...meta,admin:{...meta.admin,postal_road_aliases:undefined}});
+    if(original.base!==corrected.base||original.body!==corrected.body){
+      return {...corrected,postalOriginal:original};
+    }
+  }
+  return corrected;
 }
 export function bucket(body){let h=2166136261;for(const b of new TextEncoder().encode(body)){h=Math.imul(h^b,16777619)>>>0}return (h&4095).toString(16).padStart(3,"0")}
 export function match(p,rows,meta){
@@ -97,7 +117,7 @@ export function match(p,rows,meta){
   const candidates=unique.map(r=>({address:r[1]+p.floor,longitude:r[2],latitude:r[3],source:meta.sources[r[4]],precision:"doorplate"}));
   const incomplete=p.originalIncomplete??!(p.city&&p.district);
   const multiple=candidates.length>1;
-  const warning=multiple?"輸入地址有 "+candidates.length+" 個可能結果（地址或座標不同）。請補全地址確認；未確認前不顯示任一候選的座標。":incomplete?"原始地址缺少縣市或行政區，已依目前收錄資料補全唯一門牌；其他未收錄地區仍可能有同名地址。":"";
+  const warning=multiple?"輸入地址有 "+candidates.length+" 個可能結果（地址或座標不同）。請補全地址確認；未確認前不顯示任一候選的座標。":incomplete?(p.postalInferred?"依郵遞區號及已確認的路名／門牌補全行政區，仍請核對郵遞區號及地址。":"原始地址缺少縣市或行政區，已依目前收錄資料補全唯一門牌；其他未收錄地區仍可能有同名地址。"):"";
   if(multiple)return {...out,status:"ambiguous",warning,candidates};
   return {...out,...candidates[0],status:incomplete?"inferred":"matched",warning,candidates:[]};
 }
@@ -123,7 +143,7 @@ export function multiParts(p,meta){
   const m=/^(.*?)(\d+(?:之\d+)?(?:[、,，]\d+(?:之\d+)?)+)號$/u.exec(p.base);
   return m?m[2].split(/[、,，]/u).map(n=>prepare(m[1]+n+"號"+p.floor,meta)):[];
 }
-export function matchWithAliases(p,rowsFor,meta){
+function matchPrepared(p,rowsFor,meta){
   const get=q=>{
     const exactRows=rowsFor(bucket(q.body)).filter(r=>r.length===5);
     const exact=match(q,exactRows,meta);
@@ -162,21 +182,35 @@ export function matchWithAliases(p,rowsFor,meta){
     const explicit=q.city&&q.district;
     // Keep validated explicit village/neighbor text; if prefix is incomplete use the matched full address.
     const address=explicit?q.normalized:r[1]+q.floor;
-    return {...exact,address,latitude:r[3],longitude:r[2],source:meta.sources[r[4]],precision:"doorplate",status:q.originalIncomplete?"inferred":"matched",candidates:[],warning:"門牌座標來自同一行政區的等價地址比對；缺漏行政區依現有唯一門牌補全。"};
+    return {...exact,address,latitude:r[3],longitude:r[2],source:meta.sources[r[4]],precision:"doorplate",status:q.originalIncomplete?"inferred":"matched",candidates:[],warning:q.postalInferred?"依郵遞區號及已確認的路名／門牌補全行政區，仍請核對郵遞區號及地址。":"門牌座標來自同一行政區的等價地址比對；缺漏行政區依現有唯一門牌補全。"};
   };
   const exact=get(p);
   if(["matched","inferred","ambiguous"].includes(exact.status))return exact;
   const parts=multiParts(p,meta);
   if(parts.length<2||parts.length>20)return exact;
-  const hits=parts.map(get);
+  const hits=parts.map(q=>q.postalOriginal?matchWithAliases(q,rowsFor,meta):get(q));
   if(hits.some(r=>!["matched","inferred"].includes(r.status)||!Number.isFinite(r.latitude)||!Number.isFinite(r.longitude)))return {...exact,warning:"多門牌地址並非每個門牌均已確認，暫不提供座標。"};
   const first=hits[0],rad=Math.PI/180;
   const distance=r=>{const a=Math.sin((r.latitude-first.latitude)*rad/2)**2+Math.cos(r.latitude*rad)*Math.cos(first.latitude*rad)*Math.sin((r.longitude-first.longitude)*rad/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(a)))};
   if(hits.some(r=>distance(r)>50))return {...exact,warning:"多門牌座標相距超過50公尺，不能以單一座標代表。"};
   return {...first,address:p.normalized,status:p.originalIncomplete?"inferred":"matched",warning:"已確認列出的所有門牌，彼此相距50公尺內；座標採第一個門牌的真實位置。"};
 }
+export function matchWithAliases(p,rowsFor,meta){
+  if(p.postalOriginal){
+    // Existing exact or equivalent doorplates win; never overwrite original stored coordinates.
+    const original=matchPrepared(p.postalOriginal,rowsFor,meta);
+    if(["matched","inferred","ambiguous"].includes(original.status))return original;
+    // Otherwise use the verified postal spelling as a fallback, not a replacement.
+    const corrected=matchPrepared(p,rowsFor,meta);
+    return corrected;
+  }
+  return matchPrepared(p,rowsFor,meta);
+}
 export function queryBuckets(p,meta){
-  return [...new Set([p,...multiParts(p,meta)].flatMap(q=>queryBodies(q,meta).map(bucket)))];
+  const variants=[p,...(p.postalOriginal?[p.postalOriginal]:[])];
+  const queries=variants.flatMap(q=>[q,...multiParts(q,meta)]);
+  return [...new Set(queries.flatMap(q=>[q,...(q.postalOriginal?[q.postalOriginal]:[])])
+    .flatMap(q=>queryBodies(q,meta).map(bucket)))];
 }
 export function coordinateKey(latitude,longitude){
   return Number(latitude).toFixed(7)+","+Number(longitude).toFixed(7);

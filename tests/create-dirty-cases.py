@@ -59,7 +59,7 @@ def main():
                 dirty=a[len(city):];kind="缺縣市"
             else:
                 dirty=(zipc if re.fullmatch(r"\d{3,6}",zipc) else "")+a+"四F之一";expected=a+"4樓之1";kind="郵遞區號、混合樓層（測試變形，非真實樓層）"
-            cases.append(dict(id=len(cases)+1,city=city,facility=name,raw=dirty,expected=expected,reference_lat=lat,reference_lon=lon,kind=kind,source=SOURCE))
+            cases.append(dict(id=len(cases)+1,city=city,facility=name,raw=dirty,expected=expected,reference_lat=lat,reference_lon=lon,kind=kind,source=SOURCE,postal_code=zipc,district=d))
     assert len(cases)==110 and len({c["city"] for c in cases})==22
     (root/"cases.json").write_text(json.dumps(cases,ensure_ascii=False,indent=2),encoding="utf-8")
     (root/"source.json").write_text(json.dumps({"url":URL,"sha256":hashlib.sha256(raw).hexdigest(),"source":SOURCE,"cases":len(cases)},indent=2),encoding="utf-8")
