@@ -1,9 +1,10 @@
-name: 郵政全國地址正規化試驗（不部署）
+name: 郵政3碼行政區補全試驗（不部署）
 on:
   push:
     branches: [postal-normalization-trial]
     paths:
       - 'postal_admin.py'
+      - 'postal_districts.py'
       - 'web/engine.mjs'
       - '.github/workflows/postal-trial.yml'
 permissions:
@@ -33,10 +34,14 @@ jobs:
           git show cdf30c6e082fcdc9c3d44c538a5ab2c34bd37b2d:web/engine.mjs > tests/postal-before.mjs
       - name: 下載及解析郵政開放替代字對照檔
         run: python postal_admin.py
-      - name: 同一份110筆資料前後比較以及實際門牌別名測試
-        run: node tests/postal-trial.mjs
+      - name: 取得郵政三碼行政區對照及獨立郵局樣本
+        run: |
+          python postal_districts.py
+          python tests/create-dirty-cases.py
+      - name: 比較缺縣市、行政區但保留郵遞區號的真實地址
+        run: node tests/postal-zip-trial.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: postal-trial-results
-          path: test-evidence/postal-trial.json
+          name: postal-zip-trial-results
+          path: test-evidence/postal-zip-trial.json
