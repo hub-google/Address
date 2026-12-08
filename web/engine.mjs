@@ -4,19 +4,64 @@ Object.assign(aliases,{"北市":"臺北市","新北":"新北市","中市":"臺�
 const CN="零一二三四五六七八九";
 const old=Object.entries({"台北縣":"新北市","臺北縣":"新北市","桃園縣":"桃園市","台中縣":"臺中市","臺中縣":"臺中市","台南縣":"臺南市","臺南縣":"臺南市","高雄縣":"高雄市"});
 const formerDistricts={"新北市":"板橋市 三重市 中和市 永和市 新莊市 新店市 土城市 蘆洲市 汐止市 樹林市 三峽鎮 淡水鎮 瑞芳鎮 鶯歌鎮 五股鄉 泰山鄉 林口鄉 深坑鄉 石碇鄉 坪林鄉 三芝鄉 石門鄉 八里鄉 平溪鄉 雙溪鄉 貢寮鄉 金山鄉 萬里鄉 烏來鄉","桃園市":"桃園市 中壢市 平鎮市 八德市 楊梅市 蘆竹市 大溪鎮 龜山鄉 大園鄉 觀音鄉 新屋鄉 龍潭鄉 復興鄉"};
-function number(s){s=s.replaceAll("〇","零").replaceAll("兩","二").replace(/[壹貳參肆伍陸柒捌玖拾佰仟]/g,c=>"一二三四五六七八九十百千"["壹貳參肆伍陸柒捌玖拾佰仟".indexOf(c)]);if(!/[十百千]/.test(s))return String(Number([...s].map(x=>CN.includes(x)?CN.indexOf(x):x).join("")));if(/\d/.test(s))return null;let total=0,d=0;for(const c of s){if(CN.includes(c))d=CN.indexOf(c);else{total+=(d||1)*({"十":10,"百":100,"千":1000}[c]);d=0}}return String(total+d)}
-export function clean(input){let s=String(input??"").normalize("NFKC").replace(/\s+/gu,"").replace(/^[,，:：;；]+|[.。．,，;；]+$/gu,"").replace(/^(?:地址|住址|通訊地址)[:：]/u,"").replace(/[（(](?:郵遞區號)?\d{3,6}[）)](?=[\u3400-\u9fff])/u,"");s=s.replace(/^\d{3}(?:\d{2,3})?(?=[\u3400-\u9fff])/u,"");for(const [a,b] of old){if(s.startsWith(a)){let tail=s.slice(a.length);for(const d of (formerDistricts[b]||"").split(" ").filter(Boolean)){if(tail.startsWith(d)){tail=d.slice(0,-1)+"區"+tail.slice(d.length);break}}s=b+tail;break}}for(const [a,b] of Object.entries(aliases).sort((a,b)=>b[0].length-a[0].length)){if(s.startsWith(a)){if(["新北","台北","臺北"].includes(a)&&!/^[\u4e00-\u9fff]{1,5}區/.test(s.slice(a.length)))continue;s=b+s.slice(a.length);break}}return s.replace(/([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)(段|巷|弄|衖|號|樓|鄰)/g,(m,n,u)=>{const x=number(n);if(x===null||!Number.isFinite(Number(x)))return m;return (u==="段"&&Number(x)>0&&Number(x)<10?CN[Number(x)]:x)+u}).replace(/(號(?:之\d+)?)([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)[fF樓](?:[-之]([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+))?$/g,(m,h,n,sub)=>{const a=number(n),b=sub?number(sub):null;return a===null||(sub&&b===null)?m:h+a+"樓"+(sub?"之"+b:"")}).replace(/(號(?:之\d+)?)地下(?:室)?(?:([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)[層樓])?(?:之([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+))?$/g,(m,h,n,sub)=>{const a=n?number(n):null,b=sub?number(sub):null;return (n&&a===null)||(sub&&b===null)?m:h+"地下"+(n?a+"樓":"室")+(sub?"之"+b:"")}).replace(/(\d+)[-之](\d+)號/g,"$1之$2號").replace(/(號(?:之\d+)?)(\d+)樓[-－](\d+)$/,"$1$2樓之$3").replace(/(號(?:之\d+)?)(?:B|b)(\d+)(?:[fF樓])?$/,"$1地下$2樓")}
+function number(s){s=s.replaceAll("○","零").replaceAll("〇","零").replaceAll("兩","二").replace(/[壹貳參肆伍陸柒捌玖拾佰仟]/g,c=>"一二三四五六七八九十百千"["壹貳參肆伍陸柒捌玖拾佰仟".indexOf(c)]);if(!/[十百千]/.test(s))return String(Number([...s].map(x=>CN.includes(x)?CN.indexOf(x):x).join("")));if(/\d/.test(s))return null;let total=0,d=0;for(const c of s){if(CN.includes(c))d=CN.indexOf(c);else{total+=(d||1)*({"十":10,"百":100,"千":1000}[c]);d=0}}return String(total+d)}
+// Normalize only explicit structural tokens; do not discard notes or guess missing units.
+const ADDRESS_NUMBER="[零〇○一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+";
+function addressNumber(v){const n=number(v.replaceAll("○","零"));return n!==null&&/^\d+$/.test(n)&&Number.isSafeInteger(Number(n))?n:null}
+function normalizeDoorSyntax(s){
+  // Parentheses are removed only if their entire contents are an explicit floor token.
+  const floor=new RegExp("號(?:之[0-9]+)?\\((?:"+ADDRESS_NUMBER+"(?:樓|[fF])(?:[之-]"+ADDRESS_NUMBER+")?|地下"+ADDRESS_NUMBER+"(?:樓|層)|[bB]"+ADDRESS_NUMBER+"(?:[fF樓])?)\\)$","u");
+  s=s.replace(floor,m=>m.replace(/[()]/g,""));
+  const affix=(m,a,b)=>{const x=addressNumber(a),y=addressNumber(b);return x===null||y===null?m:x+"之"+y+"號"};
+  s=s.replace(new RegExp("("+ADDRESS_NUMBER+")[之\\-–—]("+ADDRESS_NUMBER+")號","gu"),affix);
+  s=s.replace(new RegExp("("+ADDRESS_NUMBER+")號[之\\-–—]("+ADDRESS_NUMBER+")$","u"),affix);
+  return s;
+}
+export function clean(input){let s=String(input??"").normalize("NFKC").replace(/\s+/gu,"").replace(/^[,，:：;；]+|[.。．,，;；]+$/gu,"").replace(/^(?:地址|住址|通訊地址)[:：]/u,"").replace(/[（(](?:郵遞區號)?\d{3,6}[）)](?=[\u3400-\u9fff])/u,"");s=s.replace(/^\d{3}(?:\d{2,3})?(?=[\u3400-\u9fff])/u,"");for(const [a,b] of old){if(s.startsWith(a)){let tail=s.slice(a.length);for(const d of (formerDistricts[b]||"").split(" ").filter(Boolean)){if(tail.startsWith(d)){tail=d.slice(0,-1)+"區"+tail.slice(d.length);break}}s=b+tail;break}}for(const [a,b] of Object.entries(aliases).sort((a,b)=>b[0].length-a[0].length)){if(s.startsWith(a)){if(["新北","台北","臺北"].includes(a)&&!/^[\u4e00-\u9fff]{1,5}區/.test(s.slice(a.length)))continue;s=b+s.slice(a.length);break}}return normalizeDoorSyntax(s).replace(/([零〇○一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)(段|巷|弄|衖|號|樓|鄰)/g,(m,n,u)=>{const x=number(n);if(x===null||!Number.isFinite(Number(x)))return m;return (u==="段"&&Number(x)>0&&Number(x)<10?CN[Number(x)]:x)+u}).replace(/(號(?:之\d+)?)([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)[fF樓](?:[-之]([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+))?$/g,(m,h,n,sub)=>{const a=number(n),b=sub?number(sub):null;return a===null||(sub&&b===null)?m:h+a+"樓"+(sub?"之"+b:"")}).replace(/(號(?:之\d+)?)地下(?:室)?(?:([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+)[層樓])?(?:之([零〇一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+))?$/g,(m,h,n,sub)=>{const a=n?number(n):null,b=sub?number(sub):null;return (n&&a===null)||(sub&&b===null)?m:h+"地下"+(n?a+"樓":"室")+(sub?"之"+b:"")}).replace(/(\d+)[-之](\d+)號/g,"$1之$2號").replace(/(號(?:之\d+)?)(\d+)樓[-－](\d+)$/,"$1$2樓之$3").replace(/(號(?:之\d+)?)(?:B|b)(\d+)(?:[fF樓])?$/,"$1地下$2樓")}
 export function parts(s){const city=CITIES.find(c=>s.startsWith(c))||"";const rest=s.slice(city.length);const m=city?new RegExp("^([\\u4e00-\\u9fff]{1,6}?"+(city.endsWith("市")?"區":"[鎮鄉市]")+")(.+)$","u").exec(rest):null;return {city,district:m?m[1]:"",body:m?m[2]:rest}}
 // Keep text completion independent of coordinate availability.
 function adminKey(s){return s.replaceAll("台","臺")}
 // A road prefix must be followed by an actual door/lane token, not another section.
 function doorTail(s){return /^(?:臨|附)?\d+(?:之\d+)?(?:[、,，]\d+(?:之\d+)?)*(?:巷|弄|衖|號)/u.test(s)}
+// Administrative hierarchy is removed only when the repeated prefix agrees with
+// the explicit city/district and, for embedded postal codes, the postal index.
+function trimRepeatedAdmin(body,city,district,admin){
+  if(!city||!district)return {body,conflict:false};
+  const prefix=city+district;
+  for(let i=0;i<8;i++){
+    const k=adminKey(body);
+    const z=/^(\d{3}(?:\d{2,3})?)(?=[\u3400-\u9fff])/u.exec(k);
+    if(z&&(admin.postal_districts?.[z[1].slice(0,3)]||[]).includes(prefix)){
+      const tail=k.slice(z[0].length);
+      if(tail.startsWith(prefix)||tail.startsWith(district)||tail.startsWith(city)){body=body.slice(z[0].length);continue}
+    }
+    if(k.startsWith(prefix)){body=body.slice(prefix.length);continue}
+    if(k.startsWith(city)){
+      const tail=k.slice(city.length),other=(admin.districts[city]||[]).find(d=>tail.startsWith(d));
+      if(other&&other!==district)return {body,conflict:true};
+      body=body.slice(city.length);continue;
+    }
+    if(k.startsWith(district)){
+      // A repeated district could also begin a real official road.
+      const sameRoad=Array.from({length:Math.min(40,k.length)},(_,i)=>i+1).some(n=>n>district.length&&doorTail(k.slice(n))&&(admin.roads?.[k.slice(0,n)]||[]).includes(prefix));
+      if(sameRoad)break;
+      body=body.slice(district.length);continue;
+    }
+    const differentCity=CITIES.find(c=>c!==city&&k.startsWith(c));
+    const differentDistrict=(admin.districts[city]||[]).find(d=>d!==district&&k.startsWith(d));
+    if(differentCity||differentDistrict)return {body,conflict:true};
+    break;
+  }
+  return {body,conflict:false};
+}
 function adminInfo(base,admin,postalCode=""){
   const city=CITIES.find(c=>base.startsWith(c))||"";
   const rest=base.slice(city.length);
   const known=city?(admin.districts[city]||[]):Object.values(admin.districts).flat();
   const district=[...new Set(known)].sort((a,b)=>b.length-a.length).find(d=>adminKey(rest).startsWith(d)&&rest.length>d.length)||"";
-  let body=rest.slice(district.length);
+  const repeated=trimRepeatedAdmin(rest.slice(district.length),city,district,admin);
+  let body=repeated.body;
+  if(repeated.conflict)return {city,district,body,base:city+district+body,completed:false,adminCandidates:[],originalIncomplete:false,adminConflict:true};
   const all=[];
   for(const [c,ds] of Object.entries(admin.districts)){
     if(city&&city!==c)continue;
@@ -105,6 +150,16 @@ function villageOf(body,prefix,admin){
   for(let n=Math.min(12,s.length-1);n>1;n--)if((admin?.villages?.[s.slice(0,n)]||[]).includes(prefix))return s.slice(0,n);
   return "";
 }
+// Keep complex original text; distinguish it from a confirmed single-doorplate address.
+export function describeAddressText(text){
+  const notes=[...text.matchAll(/\(([^()]*)\)|\[([^\[\]]*)\]/gu)].map(m=>m[1]??m[2]);
+  const core=text.replace(/\([^()]*\)|\[[^\[\]]*\]/gu,"");
+  const doors=[...core.matchAll(/\d+(?:之\d+)?號(?:之\d+)?/gu)].map(m=>m[0]);
+  const multiDoor=doors.length>1||/\d+(?:之\d+)?(?:[、,，]\d+(?:之\d+)?)+號/u.test(core);
+  const multiFloor=/號.*(?:\d+[、,，~～至-]\d+樓|樓[、,，及與暨]\d+樓)/u.test(core);
+  const kind=multiDoor?"multiple_doors":multiFloor?"multiple_floors":notes.length?"has_notes":/地號|地段/u.test(core)?"land_parcel":!doors.length?"missing_door":"single_or_other";
+  return {kind,doors,notes};
+}
 function prepareCore(raw,meta){
   const postalInput=String(raw??"").normalize("NFKC").replace(/\s+/gu,"").replace(/^(?:地址|住址|通訊地址)[:：]/u,"");
   const postalCode=/^\((?:郵遞區號)?(\d{3})(?:\d{2,3})?\)(?=[\u3400-\u9fff])/u.exec(postalInput)?.[1]||/^(\d{3})(?:\d{2,3})?(?=[\u3400-\u9fff])/u.exec(postalInput)?.[1]||"";
@@ -114,7 +169,8 @@ function prepareCore(raw,meta){
   const p=meta?.admin?adminInfo(base,meta.admin,postalCode):parts(base);
   if(!meta?.admin&&!p.city&&meta?.districts){const d=Object.values(meta.districts).flat().sort((a,b)=>b.length-a.length).find(d=>base.startsWith(d)&&base.length>d.length);if(d){p.district=d;p.body=base.slice(d.length)}}
   const finalBase=p.base??base;
-  return {raw,base:finalBase,floor,...p,normalized:finalBase+floor,valid:cleaned.length<=200&&/\d+號(?:之\d+)?$/.test(base)};
+  const textStructure=describeAddressText(finalBase+floor);
+  return {raw,base:finalBase,floor,...p,textStructure,normalized:finalBase+floor,valid:!p.adminConflict&&cleaned.length<=200&&/\d+號(?:之\d+)?$/.test(base)};
 }
 export function prepare(raw,meta){
   const corrected=prepareCore(raw,meta);
@@ -129,7 +185,7 @@ export function prepare(raw,meta){
 export function bucket(body){let h=2166136261;for(const b of new TextEncoder().encode(body)){h=Math.imul(h^b,16777619)>>>0}return (h&4095).toString(16).padStart(3,"0")}
 export function match(p,rows,meta){
   const out={address:p.normalized,longitude:null,latitude:null,status:"not_found",candidates:[],warning:p.completed?"已依全國行政區與路名資料補全地址，但尚未確認門牌座標。":p.adminCandidates?.length>1?"可能行政區："+p.adminCandidates.slice(0,8).join("、")+"，資訊不足時不任意補全。":""};
-  if(!p.valid)return {...out,status:"invalid"};
+  if(!p.valid){const hints={multiple_doors:"含多個門牌，保留全部原文資訊，請逐址確認。",multiple_floors:"含多個樓層或樓層範圍，保留全部樓層資訊。",has_notes:"含括號或備註，保留內容，請確認門牌。",land_parcel:"地號不是門牌地址，請核對。",missing_door:"缺少明確門牌，請核對，未自動補造門牌。"};return {...out,status:"invalid",warning:p.adminConflict?"行政區資訊互相矛盾，請確認原始地址。":hints[p.textStructure?.kind]||out.warning}};
   if(!meta.total||(p.city&&!meta.cities[p.city]))return {...out,status:p.completed?"normalized_only":"data_unavailable"};
   const matches=rows.filter(r=>r[0]===p.body&&(!p.city||r[1].startsWith(p.city))&&(!(p.city&&p.district)||r[1]===p.base)&&(!(!p.city&&p.district)||CITIES.some(c=>r[1].startsWith(c+p.district))));
   const unique=[...new Map(matches.map(r=>[JSON.stringify(r.slice(1,4)),r])).values()];
@@ -160,6 +216,7 @@ export function queryBodies(p,meta){
   return [...new Set(keys)];
 }
 export function multiParts(p,meta){
+  if(p.adminConflict)return [];
   // A list of doorplates denotes separate real buildings, not a fabricated doorplate.
   const m=/^(.*?)(\d+(?:之\d+)?(?:[、,，]\d+(?:之\d+)?)+)號$/u.exec(p.base);
   return m?m[2].split(/[、,，]/u).map(n=>prepare(m[1]+n+"號"+p.floor,meta)):[];

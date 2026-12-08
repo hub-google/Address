@@ -44,6 +44,7 @@ jobs:
           node tests/floor-parser.mjs
           node tests/address-alias.mjs
           node tests/road-completion.mjs
+          node tests/structured-normalization.mjs
           python -m unittest discover -s tests -v
       - name: 透過GitHub短效身分換取HF專用Token
         env:
@@ -104,6 +105,20 @@ jobs:
           node tests/postal-existing-doors.mjs
           node tests/dirty-address-audit.mjs
           node -e 'const s=require("./test-evidence/summary.json"); if(s.normalization.afterBreakdown.correct<107) throw Error("原107筆正規化基準退化，禁止發布")'
+      - name: 固定1000筆獨立文字正規化回歸驗收（發布前）
+        run: |
+          ln -s _site _audit_site
+          node tests/rerun-normalization-1000.mjs
+          python tests/normalization-reference-1000.py --admin _site/data/admin.json --rerun test-evidence-text/rerun.json --out test-evidence-text
+          node tests/export-normalization-audit.mjs
+          node -e 'const s=require("./test-evidence-text/summary.json"),b=require("./tests/fixtures/results/real-address-1000-normalization-summary.json"); if(s.total!==1000||s.judged!==b.judged||(s.classification["正規化不符"]||0)>0) throw Error("固定樣本文字正規化未達原可判定案例全部通過")'
+      - name: 保存1000筆文字驗收報告Excel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: normalization-1000-after-repair
+          path: test-evidence-text/
+          retention-days: 14
       - name: 保存完整110筆案例、實際輸出與截圖
         if: always()
         uses: actions/upload-artifact@v4
@@ -159,6 +174,21 @@ jobs:
           node tests/admin-normalization.mjs
           node tests/dirty-address-audit.mjs
           node tests/live-real-samples.mjs
+          node tests/real-input-1000-browser.mjs
+          ln -s _site _audit_site
+          BROWSER_OUTPUT=test-evidence-real/real-address-1000-output.xlsx node tests/rerun-normalization-1000.mjs
+          python tests/normalization-reference-1000.py --admin _site/data/admin.json --rerun test-evidence-text/rerun.json --out test-evidence-text
+          node tests/export-normalization-audit.mjs
+          node -e 'const s=require("./test-evidence-text/summary.json"); if(s.rerun_matches_browser!==1000||s.total!==1000||(s.classification["正規化不符"]||0)>0) throw Error("正式網站文字驗收不一致")'
+      - name: 保存正式網站1000筆實際文字驗收
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-normalization-1000-after-repair
+          path: |
+            test-evidence-text/
+            test-evidence-real/
+          retention-days: 14
       - name: 正式網站下載的四欄Excel與CSV
         uses: actions/upload-artifact@v4
         with:

@@ -6,7 +6,7 @@ const root='_audit_site/',file=p=>readFileSync(root+p);
 const meta=JSON.parse(file('data/manifest.json'));meta.admin=JSON.parse(file('data/admin.json'));
 const flags=JSON.parse(file('data/quality-review.json'));const review=new Set(flags.points.map(([a,b])=>coordinateKey(a,b)));
 const load=name=>X.utils.sheet_to_json(X.read(readFileSync(name),{type:'buffer'}).Sheets['地址'],{header:1,defval:''});
-const input=load('tests/fixtures/real-address-1000.xlsx').slice(1);const old=load('tests/fixtures/results/real-address-1000-output.xlsx').slice(1);
+const input=load('tests/fixtures/real-address-1000.xlsx').slice(1);const old=load(process.env.BROWSER_OUTPUT||'tests/fixtures/results/real-address-1000-output.xlsx').slice(1);
 const cache=new Map(),keys=new Set(meta.buckets);
 function rows(k){if(!keys.has(k))return [];if(cache.has(k)){let r=cache.get(k);cache.delete(k);cache.set(k,r);return r}let r=JSON.parse(gunzipSync(file('data/'+meta.revision+'/'+k+'.json.gz')));cache.set(k,r);if(cache.size>48)cache.delete(cache.keys().next().value);return r}
 if(input.length!==1000||old.length!==1000)throw Error('incorrect sample size');
