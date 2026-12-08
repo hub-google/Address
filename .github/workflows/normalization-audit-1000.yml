@@ -1,0 +1,60 @@
+name: 1000筆文字正規化獨立驗收
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/normalization-audit-1000.yml']
+  workflow_dispatch:
+    inputs:
+      site_build_run:
+        description: 已發布網站的建置Run ID（需仍有address-site-build Artifact）
+        default: '47991515430'
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: normalization-audit-1000
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 還原指定版正式網站建置產物
+        uses: actions/download-artifact@v4
+        with:
+          name: address-site-build
+          path: _audit_site
+          run-id: ${{ inputs.site_build_run || '47991515430' }}
+          github-token: ${{ github.token }}
+      - name: 重跑固定1000筆原始Excel
+        run: node tests/rerun-normalization-1000.mjs
+      - name: 獨立建立文字參考與逐筆比較
+        run: python tests/normalization-reference-1000.py --admin _audit_site/data/admin.json --rerun test-evidence-text/rerun.json --out test-evidence-text
+      - name: 匯出完整Excel
+        run: node tests/export-normalization-audit.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: real-address-1000-normalization-audit
+          path: test-evidence-text/
+          if-no-files-found: error
+          retention-days: 14
+      - name: 保存文字驗收Excel及摘要至Repo
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cp test-evidence-text/real-address-1000-normalization-audit.xlsx tests/fixtures/results/
+          cp test-evidence-text/summary.json tests/fixtures/results/real-address-1000-normalization-summary.json
+          git add tests/fixtures/results/real-address-1000-normalization*
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m '保存1000筆獨立文字正規化驗收Excel'
+          git pull --rebase origin main
+          git push origin HEAD:main
