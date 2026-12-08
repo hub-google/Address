@@ -1,0 +1,9 @@
+{
+  "site": "https://hub-google.github.io/Address/",
+  "total": 1000,
+  "withCoordinates": 577,
+  "withoutCoordinates": 423,
+  "changedText": 529,
+  "uiStatus": "完成 1,000 筆｜匹配 577 筆｜未確認 423 筆｜多筆候選 4 筆（請單筆確認）",
+  "accuracy": "未獨立核對；座標有值不代表正確"
+}
