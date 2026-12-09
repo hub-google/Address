@@ -163,9 +163,20 @@ export function describeAddressText(text){
   const core=text.replace(/\([^()]*\)|\[[^\[\]]*\]/gu,"");
   const doors=[...core.matchAll(/\d+(?:之\d+)?號(?:之\d+)?/gu)].map(m=>m[0]);
   const multiDoor=doors.length>1||/\d+(?:之\d+)?(?:[、,，]\d+(?:之\d+)?)+號/u.test(core);
-  const multiFloor=/號.*(?:\d+[、,，~～至-]\d+樓|樓[、,，及與暨]\d+樓)/u.test(core);
+  const multiFloor=/號.*(?:\d+[、,，]\d+樓|\d+樓?(?:至|~|[–—-])\d+樓|樓[、,，及與暨]\d+樓)/u.test(core);
   const kind=multiDoor?"multiple_doors":multiFloor?"multiple_floors":notes.length?"has_notes":/地號|地段/u.test(core)?"land_parcel":!doors.length?"missing_door":"single_or_other";
   return {kind,doors,notes};
+}
+// A terminal floor range qualifies one explicit door, never a range of doors.
+const ABOVE_GROUND_FLOOR_RANGE=new RegExp(
+  "^([^號]+號(?:之[0-9]+)?)("+ADDRESS_NUMBER+")(樓|[fF])?(至|~|[-–—])("+ADDRESS_NUMBER+")(樓|[fF])$","u"
+);
+function splitAboveGroundFloorRange(text){
+  const m=ABOVE_GROUND_FLOOR_RANGE.exec(text);
+  if(!m||describeAddressText(m[1]).kind!=="single_or_other"||/\d+(?:之\d+)?(?:至|~)\d+(?:之\d+)?號/u.test(m[1]))return null;
+  const start=addressNumber(m[2]),end=addressNumber(m[5]);
+  if(start===null||end===null||Number(start)<1||Number(start)>=Number(end))return null;
+  return {base:m[1],floor:start+(m[3]?"樓":"")+m[4]+end+"樓"};
 }
 function prepareCore(raw,meta){
   const postalInput=String(raw??"").normalize("NFKC").replace(/\s+/gu,"").replace(/^(?:地址|住址|通訊地址)[:：]/u,"");
@@ -175,7 +186,8 @@ function prepareCore(raw,meta){
   const multiFloor=m?null:/^([^號]+號(?:之\d+)?)([零〇○一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+(?:樓)?(?:(?:[、,及與暨])[零〇○一二兩三四五六七八九十百千壹貳參肆伍陸柒捌玖拾佰仟0-9]+(?:樓)?)+樓)$/u.exec(cleaned);
   const floors=multiFloor?.[2].split(/[、,及與暨]/u).map(term=>addressNumber(term.replace(/樓$/u,"")));
   const floorList=floors?.length<=20&&floors.every(n=>n!==null&&Number(n)>0)?floors.map(n=>n+"樓").join("、"):"";
-  const base=m?m[1]:floorList?multiFloor[1]:cleaned,floor=m?.[2]||floorList;
+  const range=m||floorList?null:splitAboveGroundFloorRange(cleaned);
+  const base=m?m[1]:floorList?multiFloor[1]:range?.base??cleaned,floor=m?.[2]||floorList||range?.floor||"";
   const p=meta?.admin?adminInfo(base,meta.admin,postalCode):parts(base);
   if(!meta?.admin&&!p.city&&meta?.districts){const d=Object.values(meta.districts).flat().sort((a,b)=>b.length-a.length).find(d=>base.startsWith(d)&&base.length>d.length);if(d){p.district=d;p.body=base.slice(d.length)}}
   const finalBase=p.base??base;

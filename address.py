@@ -76,7 +76,23 @@ def split(s):
 
 def door_and_floor(s):
     m=re.fullmatch(r"(.+?號(?:之[0-9]+)?)(地下(?:[0-9]+樓|室)(?:之[0-9]+)?|[0-9]+樓(?:之[0-9]+)?(?:[0-9]+室)?)?",s)
-    return (m[1],m[2] or "") if m else (s,"")
+    if m:
+        return m[1], m[2] or ""
+    span = re.fullmatch(
+        rf"([^號]+號(?:之[0-9]+)?)({NUM})(樓|[fF])?(至|~|[-–—])({NUM})(樓|[fF])", s
+    )
+    if span:
+        base, start, mark, delimiter, end, _ = span.groups()
+        # Do not reinterpret lists of doorplates, parcels or notes as one door.
+        if re.search(r"地號|地段|[()\[\]]|[0-9]+(?:之[0-9]+)?(?:(?:[、,至~])[0-9]+(?:之[0-9]+)?)+號", base):
+            return s, ""
+        try:
+            start, end = number(start), number(end)
+        except ValueError:
+            return s, ""
+        if 0 < int(start) < int(end) <= (2**53 - 1):
+            return base, start + ("樓" if mark else "") + delimiter + end + "樓"
+    return s, ""
 
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS address (
@@ -137,7 +153,7 @@ def reviewed_coordinates(conn, latitude, longitude):
 def lookup(conn, raw):
     s=clean(raw)
     base,floor=door_and_floor(s)
-    out=dict(input=raw,normalized_address=s,latitude=None,longitude=None,
+    out=dict(input=raw,normalized_address=base+floor,latitude=None,longitude=None,
              status="not_found",match_method=None,precision=None,source=None,
              source_url=None,version=None,candidates=[])
     if not s or len(s)>200 or not re.search(r"\d+號(?:之\d+)?$",base):
