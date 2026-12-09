@@ -14,21 +14,28 @@ const flaggedPoints=existsSync(flagsPath)?new Set(JSON.parse(readFileSync(flagsP
 const shards=new Map();
 function rows(key){if(!manifest.buckets.includes(key))return [];if(!shards.has(key))shards.set(key,JSON.parse(gunzipSync(readFileSync("_site/data/"+manifest.revision+"/"+key+".json.gz")).toString("utf8")));return shards.get(key)}
 function km(lat,lon,x,y){const r=Math.PI/180,a=Math.sin((x-lat)*r/2)**2+Math.cos(lat*r)*Math.cos(x*r)*Math.sin((y-lon)*r/2)**2;return 6371000*2*Math.asin(Math.min(1,Math.sqrt(a)))}
+function classifyTextMatch(result,expected,exportAddress){
+ const ambiguous=result.status==="ambiguous";
+ const candidates=(result.candidates||[]).filter(c=>typeof c.address==="string"&&c.address.length>0);
+ const expectedAmongCandidates=candidates.some(c=>c.address===expected);
+ const distinct=new Set(candidates.map(c=>JSON.stringify([c.address,c.latitude??null,c.longitude??null]))).size;
+ const reasonableAmbiguity=ambiguous&&distinct>1&&result.latitude==null&&result.longitude==null&&expectedAmongCandidates;
+ return {correct:!ambiguous&&exportAddress===expected,reasonableAmbiguity,expectedAmongCandidates,invalidAmbiguity:ambiguous&&!reasonableAmbiguity};
+}
 function evaluate(engine,c){
  const p=engine.prepare(c.raw,manifest);let r=engine.matchWithAliases?engine.matchWithAliases(p,rows,manifest):engine.match(p,rows(engine.bucket(p.body)).filter(r=>r.length===5),manifest);
  if(engine===current)r=current.reviewCoordinate(r,flaggedPoints);
  const dist=Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)?km(c.reference_lat,c.reference_lon,r.latitude,r.longitude):null;
  const actualAddress=r.status==="ambiguous"?p.normalized:r.address;
- const correct=actualAddress===c.expected;
+ const {correct,reasonableAmbiguity,expectedAmongCandidates,invalidAmbiguity}=classifyTextMatch(r,c.expected,actualAddress);
  const candidates=(r.candidates||[]).map(v=>v.address);
  if(engine===current&&r.status==="not_found"){
    const keys=current.queryBuckets(p,manifest);
    const bodyRows=keys.flatMap(k=>rows(k)).filter(v=>v[1]?.startsWith(c.city)&&v[0]===p.body);
    console.log("MISSING_DOOR_DIAGNOSTIC "+JSON.stringify({raw:c.raw,prepared:p,officialRoads:manifest.admin.roads,bodyRows:bodyRows.map(v=>v.slice(0,2))},(k,v)=>k==="officialRoads"?Object.fromEntries(Object.entries(v).filter(([name])=>p.body.startsWith(name))):v));
  }
- const reasonableAmbiguity=r.status==="ambiguous"&&candidates.length>1&&r.latitude==null&&r.longitude==null;
  const normalization=reasonableAmbiguity?"合理多候選":correct?"正確":"失敗";
- return {status:r.status,address:r.address,exportAddress:actualAddress,lat:r.latitude,lon:r.longitude,correct,normalization,candidates,expectedAmongCandidates:candidates.includes(c.expected),meters:dist,reason:reasonableAmbiguity?"合理多候選":!manifest.cities[c.city]?"縣市尚無門牌資料":!correct?"正規化／匹配不符":dist===null?"未取得座標":dist>50?"與郵局參考點相差超過50公尺":"通過"};
+ return {status:r.status,address:r.address,exportAddress:actualAddress,lat:r.latitude,lon:r.longitude,correct,normalization,candidates,expectedAmongCandidates,meters:dist,reason:reasonableAmbiguity?"合理多候選":invalidAmbiguity?"多候選未通過獨立門牌核對":!manifest.cities[c.city]?"縣市尚無門牌資料":!correct?"正規化／匹配不符":dist===null?"未取得座標":dist>50?"與郵局參考點相差超過50公尺":"通過"};
 }
 const records=cases.map(c=>({...c,before:evaluate(old,c),after:evaluate(current,c)}));
 const headers=["ID","縣市","據點","測試類型","原始地址","預期地址","參考緯度","參考經度","初測狀態","初測地址","初測緯度","初測經度","初測差距(m)","初測判定","修正後狀態","修正後地址","修正後緯度","修正後經度","修正後差距(m)","修正後判定","來源"];
