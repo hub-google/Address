@@ -22,3 +22,11 @@ for (const raw of ["B2-3","B0F-2","3樓之2、5樓","3樓、地下1樓"]){
  assert.notEqual(p.base,fictional);
  assert.equal(p.normalized,fictional+raw);
 }
+
+// Synthetic, previously unseen complex text; lookup fields remain untouched.
+for (const [raw,want] of [["12號3F(備註)","12號3樓(備註)"],["12號B2樓(商場)","12號地下2樓(商場)"],["12號(1樓、2樓)","12號1樓、2樓"],["12號1~3樓(備註)","12號1樓至3樓(備註)"],["12號1樓及2樓(備註)","12號1樓、2樓(備註)"],["12號二、四、六樓(備註)","12號2樓、4樓、6樓(備註)"],["12,14號","12、14號"],["12-1、12-2號","12之1、12之2號"],["12號14號","12號、14號"],["12號(3號店鋪)","12號(3號店鋪)"],["12號3樓之2、5樓","12號3樓之2、5樓"],["12號B2-3","12號B2-3"],["12號B0F-2","12號B0F-2"],["12號3樓、地下1樓","12號3樓、地下1樓"],["12之1、2、3號","12之1、2、3號"],["12號(未完備註","12號(未完備註"],["12號1樓(備註3F)","12號1樓(備註3F)"]]){
+ const p=prepare("臺北市大安區測試路"+raw);
+ assert.equal(p.normalized,"臺北市大安區測試路"+want);
+ assert.equal(prepare(p.normalized).normalized,p.normalized);
+}
+console.log("COMPLEX_TEXT_FORMAT_VERIFIED");

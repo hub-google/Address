@@ -167,6 +167,62 @@ export function describeAddressText(text){
   const kind=multiDoor?"multiple_doors":multiFloor?"multiple_floors":notes.length?"has_notes":/地號|地段/u.test(core)?"land_parcel":!doors.length?"missing_door":"single_or_other";
   return {kind,doors,notes};
 }
+
+// Text-only formatting for explicit complex-address syntax. Do not change the
+// underlying lookup key, infer missing doorplates, or alter any coordinate.
+function normalizeComplexText(text){
+  const n=ADDRESS_NUMBER, positive=s=>{const v=addressNumber(s);return v!==null&&Number(v)>0?v:null};
+  const floorToken=s=>{
+    let m=new RegExp("^("+n+")(?:樓|[fF])(?:[之-]("+n+"))?$","u").exec(s);
+    if(m){const f=positive(m[1]),u=m[2]?positive(m[2]):null;return f&&(!m[2]||u)?f+"樓"+(u?"之"+u:""):null}
+    m=new RegExp("^(?:地下(?:室)?("+n+")(?:樓|層)|[bB]("+n+")(?:樓|[fF])?)(?:[之-]("+n+"))?$","u").exec(s);
+    if(m){const f=positive(m[1]||m[2]),u=m[3]?positive(m[3]):null;return f&&(!m[3]||u)&&(!m[3]||!m[2]||/[fF樓]/u.test(s))?"地下"+f+"樓"+(u?"之"+u:""):null}
+    return s==="地下室"?s:null;
+  };
+  const floorExpression=s=>{
+    const single=floorToken(s);if(single)return single;
+    const range=new RegExp("^("+n+")(?:樓|[fF])?[~～至-]("+n+")(?:樓|[fF])$","u").exec(s);
+    if(range){const a=positive(range[1]),b=positive(range[2]);return a&&b&&Number(a)<Number(b)?a+"樓至"+b+"樓":null}
+    if(!/[、,及與暨]/u.test(s)||!/(?:樓|[fF])$/u.test(s))return null;
+    const terms=s.split(/[、,及與暨]/u);
+    if(terms.length<2||terms.length>20)return null;
+    const re=new RegExp("^("+n+")(?:樓|[fF])?$","u");
+    const values=terms.map(x=>{const m=re.exec(x);return m?positive(m[1]):null});
+    return values.every(Boolean)?values.map(x=>x+"樓").join("、"):null;
+  };
+  const normalizeOutside=s=>{
+    // Keep shorthand scope (e.g. shared floor) intact. Mixed affix shorthand
+    // such as "346之1、2、3號" is intentionally not expanded.
+    const token=n+"(?:[之\\-–—]"+n+")?";
+    const list=new RegExp("("+token+"(?:[、,]"+token+")+)號","gu");
+    s=s.replace(list,(whole,body)=>{
+      const terms=body.split(/[、,]/u);
+      const pieces=terms.map(term=>term.split(/[之\-–—]/u));
+      if(pieces.some(x=>x.length>2)||pieces.some(x=>x.length!==pieces[0].length))return whole;
+      const values=pieces.map(x=>x.map(positive));
+      if(values.some(x=>x.some(v=>v===null)))return whole;
+      return values.map(x=>x.join("之")).join("、")+"號";
+    });
+    // Only explicit door markers are separated; do not guess an omitted unit.
+    s=s.replace(/(號)(?:,|(?=\d+(?:之\d+)?號))/gu,"$1、");
+    const tail=/(號(?:之\d+)?)([^號()]*)$/u.exec(s);
+    if(tail&&tail[2]){const f=floorExpression(tail[2]);if(f)s=s.slice(0,tail.index)+tail[1]+f}
+    return s;
+  };
+  // Work on balanced, non-nested annotation boundaries. Unbalanced or nested
+  // notes are retained without interpretation.
+  const spans=text.split(/(\([^()]*\)|\[[^\[\]]*\])/gu);
+  if(spans.some((s,i)=>i%2===0&&/[()[\]]/u.test(s)))return text;
+  for(let i=0;i<spans.length;i++){
+    if(i%2===0){spans[i]=normalizeOutside(spans[i]);continue}
+    if(spans[i].startsWith("(")&&/號(?:之\d+)?$/u.test(spans[i-1])){
+      const f=floorExpression(spans[i].slice(1,-1));
+      if(f&&(!spans[i+1]||/^[、,]/u.test(spans[i+1]))){spans[i-1]+=f;spans[i]=""}
+    }
+  }
+  return spans.join("");
+}
+
 function prepareCore(raw,meta){
   const postalInput=String(raw??"").normalize("NFKC").replace(/\s+/gu,"").replace(/^(?:地址|住址|通訊地址)[:：]/u,"");
   const postalCode=/^\((?:郵遞區號)?(\d{3})(?:\d{2,3})?\)(?=[\u3400-\u9fff])/u.exec(postalInput)?.[1]||/^(\d{3})(?:\d{2,3})?(?=[\u3400-\u9fff])/u.exec(postalInput)?.[1]||"";
@@ -179,8 +235,12 @@ function prepareCore(raw,meta){
   const p=meta?.admin?adminInfo(base,meta.admin,postalCode):parts(base);
   if(!meta?.admin&&!p.city&&meta?.districts){const d=Object.values(meta.districts).flat().sort((a,b)=>b.length-a.length).find(d=>base.startsWith(d)&&base.length>d.length);if(d){p.district=d;p.body=base.slice(d.length)}}
   const finalBase=p.base??base;
-  const textStructure=describeAddressText(finalBase+floor);
-  return {raw,base:finalBase,floor,...p,textStructure,normalized:finalBase+floor,valid:!p.adminConflict&&cleaned.length<=200&&/\d+號(?:之\d+)?$/.test(base)};
+  const valid=!p.adminConflict&&cleaned.length<=200&&/\d+號(?:之\d+)?$/.test(base);
+  const originalText=finalBase+floor;
+  const structure=describeAddressText(originalText);
+  const normalized=!p.adminConflict&&(!valid||structure.kind==="multiple_doors")?normalizeComplexText(originalText):originalText;
+  const textStructure=describeAddressText(normalized);
+  return {raw,base:finalBase,floor,...p,textStructure,normalized,valid};
 }
 export function prepare(raw,meta){
   const corrected=prepareCore(raw,meta);
