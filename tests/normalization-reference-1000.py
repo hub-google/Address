@@ -119,6 +119,144 @@ def build_reference(raw,admin):
         return {'reference':result,'reason':'；'.join(corrections) or '單一地址可按明確格式核對','evidence':evidence,'options':options}
     except (ValueError,TypeError,OverflowError):return {'reference':None,'reason':'數字或樓層語意無法確定','evidence':'待人工查證','options':[]}
 
+
+def complex_reference(raw, admin, original):
+    """Independent, conservative extension: single explicit door plus a floor
+    range/list or balanced non-address annotation. Never use production output
+    to derive expected values, and never reinterpret missing door numbers."""
+    parsed, err = strip_prefix(raw, admin)
+    if err:
+        return original
+    prefix, body, _ = parsed
+    # Accept trailing simple notes, but never treat another address or a
+    # possible floor expression inside a note as a free-form annotation.
+    notes = ''
+    while True:
+        note = re.search(r'(\([^()[\]]+\)|\[[^()[\]]+\])
+    ap=argparse.ArgumentParser();ap.add_argument('--admin',required=True);ap.add_argument('--rerun',required=True);ap.add_argument('--out',required=True);a=ap.parse_args()
+    admin=json.loads(Path(a.admin).read_text());data=json.loads(Path(a.rerun).read_text());records=data['records'];out=Path(a.out);out.mkdir(parents=True,exist_ok=True)
+    assert len(records)==1000
+    refs=[{'id':r['id'],'raw':r['raw'],**reference_with_complex(r['raw'],admin)} for r in records]
+    (out/'reference.json').write_text(json.dumps(refs,ensure_ascii=False,indent=2))
+    report=[]
+    for ref,r in zip(refs,records):
+        assert ref['id']==r['id'] and ref['raw']==r['raw']
+        expected=ref['reference'];actual=r['output'];options=ref['options']
+        if expected is None:
+            status='待人工複核';reason=ref['reason']
+        elif actual in options:
+            status='原本正確' if ref['raw'] in options else '正規化正確';reason=ref['reason']
+        else:
+            status='正規化不符'
+            if '重複' in ref['reason']:reason='重複縣市／行政區／郵遞區號'
+            elif re.search(r'號\s*[（(].*樓[）)]$',ref['raw']):reason='括號樓層未統一'
+            elif re.search(r'號(?:之|-)[0-9]+$',ref['raw']):reason='附號順序未統一'
+            elif re.search(r'[零〇一二三四五六七八九十百千]+之[零〇一二三四五六七八九十百千]+號',ref['raw']):reason='中文附號數字未統一'
+            else:reason='輸出與獨立文字標準不符'
+        report.append({**ref,'actual':actual,'engine_status':r['status'],'candidates':r['candidates'],'classification':status,'finding':reason,'matches_browser':r['matchesBrowser']})
+    counts=collections.Counter(r['classification'] for r in report)
+    evidence=collections.Counter(r['evidence'] for r in report)
+    judged=sum(counts[k] for k in ('原本正確','正規化正確','正規化不符'))
+    summary={'total':len(report),'classification':dict(counts),'judged':judged,'correct_among_judged':(counts['原本正確']+counts['正規化正確'])/judged if judged else None,'dirty_success_rate':counts['正規化正確']/(counts['正規化正確']+counts['正規化不符']) if counts['正規化正確']+counts['正規化不符'] else None,'evidence':dict(evidence),'pending_reasons':dict(collections.Counter(r['finding'] for r in report if r['classification']=='待人工複核')),'failure_reasons':dict(collections.Counter(r['finding'] for r in report if r['classification']=='正規化不符')),'rerun_matches_browser':sum(r['matches_browser'] for r in report),'revision':data['revision'],'complex_judged':sum(bool(r.get('complex_reference')) for r in report),'complex_correct':sum(bool(r.get('complex_reference')) and r['classification'] in ('原本正確','正規化正確') for r in report),'scope':'文字格式與輸入語意，非全地址真實存在或位置驗證'}
+    (out/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2));(out/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print('TEXT_NORMALIZATION_AUDIT '+json.dumps(summary,ensure_ascii=False))
+if __name__=='__main__':main()
+, body)
+        if not note:
+            break
+        value = note[0][1:-1]
+        if re.search(r'[號樓層室]|(?:[bBfF][0-9]|[0-9][fF])|[地段地號]', value):
+            break
+        notes = note[0] + notes
+        body = body[:note.start()]
+    # At most one explicit door and a syntactically clear floor expression.
+    m = re.fullmatch(rf'(?P<door>[^號()\[\]、,，;；/。．]+號)(?P<suffix>[^號]*)', body)
+    if not m:
+        return original
+    stem, suffix = m['door'], m['suffix']
+    if re.fullmatch(r'\([^()]+\)', suffix):
+        suffix = suffix[1:-1]
+    try:
+        normalized_floor = None
+        if not suffix:
+            normalized_floor = ''
+        else:
+            # Explicit floor list (last token must carry a floor marker).
+            if re.fullmatch(rf'[{NUM}]+(?:樓|[fF])?(?:[、,及與暨][{NUM}]+(?:樓|[fF])?)*[、,及與暨][{NUM}]+(?:樓|[fF])', suffix):
+                items = re.split(r'[、,及與暨]', suffix)
+                numbers = [int(numeric(re.sub(r'(?:樓|[fF])
+    ap=argparse.ArgumentParser();ap.add_argument('--admin',required=True);ap.add_argument('--rerun',required=True);ap.add_argument('--out',required=True);a=ap.parse_args()
+    admin=json.loads(Path(a.admin).read_text());data=json.loads(Path(a.rerun).read_text());records=data['records'];out=Path(a.out);out.mkdir(parents=True,exist_ok=True)
+    assert len(records)==1000
+    refs=[{'id':r['id'],'raw':r['raw'],**build_reference(r['raw'],admin)} for r in records]
+    (out/'reference.json').write_text(json.dumps(refs,ensure_ascii=False,indent=2))
+    report=[]
+    for ref,r in zip(refs,records):
+        assert ref['id']==r['id'] and ref['raw']==r['raw']
+        expected=ref['reference'];actual=r['output'];options=ref['options']
+        if expected is None:
+            status='待人工複核';reason=ref['reason']
+        elif actual in options:
+            status='原本正確' if ref['raw'] in options else '正規化正確';reason=ref['reason']
+        else:
+            status='正規化不符'
+            if '重複' in ref['reason']:reason='重複縣市／行政區／郵遞區號'
+            elif re.search(r'號\s*[（(].*樓[）)]$',ref['raw']):reason='括號樓層未統一'
+            elif re.search(r'號(?:之|-)[0-9]+$',ref['raw']):reason='附號順序未統一'
+            elif re.search(r'[零〇一二三四五六七八九十百千]+之[零〇一二三四五六七八九十百千]+號',ref['raw']):reason='中文附號數字未統一'
+            else:reason='輸出與獨立文字標準不符'
+        report.append({**ref,'actual':actual,'engine_status':r['status'],'candidates':r['candidates'],'classification':status,'finding':reason,'matches_browser':r['matchesBrowser']})
+    counts=collections.Counter(r['classification'] for r in report)
+    evidence=collections.Counter(r['evidence'] for r in report)
+    judged=sum(counts[k] for k in ('原本正確','正規化正確','正規化不符'))
+    summary={'total':len(report),'classification':dict(counts),'judged':judged,'correct_among_judged':(counts['原本正確']+counts['正規化正確'])/judged if judged else None,'dirty_success_rate':counts['正規化正確']/(counts['正規化正確']+counts['正規化不符']) if counts['正規化正確']+counts['正規化不符'] else None,'evidence':dict(evidence),'pending_reasons':dict(collections.Counter(r['finding'] for r in report if r['classification']=='待人工複核')),'failure_reasons':dict(collections.Counter(r['finding'] for r in report if r['classification']=='正規化不符')),'rerun_matches_browser':sum(r['matches_browser'] for r in report),'revision':data['revision'],'scope':'文字格式與輸入語意，非全地址真實存在或位置驗證'}
+    (out/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2));(out/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print('TEXT_NORMALIZATION_AUDIT '+json.dumps(summary,ensure_ascii=False))
+if __name__=='__main__':main()
+, '', x))) for x in items]
+                if 2 <= len(numbers) <= 20 and all(x > 0 for x in numbers):
+                    normalized_floor = '、'.join(str(x) + '樓' for x in numbers)
+            else:
+                interval = re.fullmatch(rf'([{NUM}]+)(?:樓|[fF])?[~～至-]([{NUM}]+)(?:樓|[fF])', suffix)
+                if interval:
+                    first, last = map(lambda x: int(numeric(x)), interval.groups())
+                    if 0 < first < last:
+                        normalized_floor = f'{first}樓至{last}樓'
+                else:
+                    one = re.fullmatch(rf'([{NUM}]+)(?:樓|[fF])(?:[之-]([{NUM}]+))?', suffix)
+                    if one:
+                        first = int(numeric(one[1]))
+                        sub = int(numeric(one[2])) if one[2] else None
+                        if first > 0 and (sub is None or sub > 0):
+                            normalized_floor = str(first) + '樓' + ('之' + str(sub) if sub is not None else '')
+                    else:
+                        basement = re.fullmatch(rf'(?:地下([{NUM}]+)(?:樓|層)|[bB]([{NUM}]+)(?:樓|[fF])?)', suffix)
+                        if basement:
+                            level = int(numeric(basement[1] or basement[2]))
+                            if level > 0:
+                                normalized_floor = f'地下{level}樓'
+        if normalized_floor is None:
+            return original
+        if not (notes or re.search(r'[、,及與暨~～至-]', suffix)):
+            return original
+        base = build_reference(prefix + stem, admin)
+        # Only independently recognized official roads/villages qualify;
+        # do not promote an unknown locality or conflicting administration.
+        if base['reference'] is None or base['evidence'] not in (
+            '官方完整路名', '官方道路基名（段數依原文）', '官方郵政異體字'):
+            return original
+        return {'reference': base['reference'] + normalized_floor + notes,
+                'reason': '明確樓層／備註結構獨立核對',
+                'evidence': base['evidence'], 
+                'options': [x + normalized_floor + notes for x in base['options']],
+                'complex_reference': True}
+    except (ValueError, TypeError, OverflowError):
+        return original
+
+def reference_with_complex(raw, admin):
+    base = build_reference(raw, admin)
+    if base['reference'] is not None:
+        return base
+    return complex_reference(raw, admin, base)
+
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--admin',required=True);ap.add_argument('--rerun',required=True);ap.add_argument('--out',required=True);a=ap.parse_args()
     admin=json.loads(Path(a.admin).read_text());data=json.loads(Path(a.rerun).read_text());records=data['records'];out=Path(a.out);out.mkdir(parents=True,exist_ok=True)

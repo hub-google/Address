@@ -198,13 +198,17 @@ function normalizeComplexText(text){
     s=s.replace(list,(whole,body)=>{
       const terms=body.split(/[、,]/u);
       const pieces=terms.map(term=>term.split(/[之\-–—]/u));
-      if(pieces.some(x=>x.length>2)||pieces.some(x=>x.length!==pieces[0].length))return whole;
+      if(pieces.some(x=>x.length>2))return whole;
       const values=pieces.map(x=>x.map(positive));
       if(values.some(x=>x.some(v=>v===null)))return whole;
+      // A base door followed by explicit subnumbers of that same door is
+      // unambiguous. A bare number after a subnumber is not.
+      if(pieces.some(x=>x.length!==pieces[0].length)&&
+         !(values[0].length===1&&values.slice(1).every(x=>x.length===2&&x[0]===values[0][0])))return whole;
       return values.map(x=>x.join("之")).join("、")+"號";
     });
     // Only explicit door markers are separated; do not guess an omitted unit.
-    s=s.replace(/(號)(?:,|(?=\d+(?:之\d+)?號))/gu,"$1、");
+    s=s.replace(/(號)(?:,|[.．。](?=\d+(?:之\d+)?號)|(?=\d+(?:之\d+)?號))/gu,"$1、");
     const tail=/(號(?:之\d+)?)([^號()]*)$/u.exec(s);
     if(tail&&tail[2]){const f=floorExpression(tail[2]);if(f)s=s.slice(0,tail.index)+tail[1]+f}
     return s;

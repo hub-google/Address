@@ -30,3 +30,10 @@ for (const [raw,want] of [["12號3F(備註)","12號3樓(備註)"],["12號B2樓(�
  assert.equal(prepare(p.normalized).normalized,p.normalized);
 }
 console.log("COMPLEX_TEXT_FORMAT_VERIFIED");
+
+for (const [raw,want] of [["52,52-2號1~3樓","52、52之2號1樓至3樓"],["52號.53號.54號","52號、53號、54號"],["52之1、2、3號","52之1、2、3號"],["52號(3樓)","52號3樓"],["52號1F(測試商場)","52號1樓(測試商場)"],["52號2至4樓","52號2樓至4樓"],["52號1、3、5樓(測試商場)","52號1樓、3樓、5樓(測試商場)"],["52號(備註)","52號(備註)"]]){
+ const p=prepare("臺北市大安區測試路"+raw);
+ assert.equal(p.normalized,"臺北市大安區測試路"+want);
+ assert.equal(prepare(p.normalized).normalized,p.normalized);
+}
+console.log("COMPLEX_TEXT_ROUND2_VERIFIED");
