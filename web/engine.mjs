@@ -209,8 +209,19 @@ function normalizeComplexText(text){
     });
     // Only explicit door markers are separated; do not guess an omitted unit.
     s=s.replace(/(號)(?:,|[.．。](?=\d+(?:之\d+)?號)|(?=\d+(?:之\d+)?號))/gu,"$1、");
+    s=s.replace(/(號)及(?=\d+(?:之\d+)?號)/gu,"$1、");
+    s=s.replace(/(\d+)號之(\d+)(?=[、,]\d+(?:號|之))/gu,"$1之$2號");
+    // All explicit floor groups, including groups before another door or a
+    // labelled shop suffix. Preserve shared-floor scope and unknown text.
+    s=s.replace(/(號)(\d+(?:樓)?[~～至-]\d+樓)(?=[、,及]\d+(?:之\d+)?號)/gu,(whole,door,range)=>door+(floorExpression(range)||range));
+    s=s.replace(/(號)(\d+樓(?:\d+樓)+)(?=$|[、,及與暨])/gu,(_,door,list)=>door+list.match(/\d+樓/gu).join("、"));
+    s=s.replace(/(號)(\d+)樓之(\d+)((?:[、,]之\d+)+)(?=$|[、,])/gu,(_,door,level,unit,rest)=>door+[unit,...rest.match(/\d+/gu)].map(u=>level+"樓之"+u).join("、"));
+    s=s.replace(/(號)([bB]\d+(?:[fF樓])?|\d+[fF])(?![fF樓\d])(?=-[A-Za-z\u3400-\u9fff]|[\u3400-\u9fff])/gu,(whole,door,level)=>door+(floorToken(level)||level));
     const tail=/(號(?:之\d+)?)([^號()]*)$/u.exec(s);
-    if(tail&&tail[2]){const f=floorExpression(tail[2]);if(f)s=s.slice(0,tail.index)+tail[1]+f}
+    if(tail&&tail[2]){
+      const f=floorExpression(tail[2]);if(f)s=s.slice(0,tail.index)+tail[1]+f;
+      else if(/^、\d+樓(?:、\d+樓)+$/u.test(tail[2]))s=s.slice(0,tail.index)+tail[1]+tail[2].slice(1);
+    }
     return s;
   };
   // Work on balanced, non-nested annotation boundaries. Unbalanced or nested
@@ -242,7 +253,17 @@ function prepareCore(raw,meta){
   const valid=!p.adminConflict&&cleaned.length<=200&&/\d+號(?:之\d+)?$/.test(base);
   const originalText=finalBase+floor;
   const structure=describeAddressText(originalText);
-  const normalized=!p.adminConflict&&(!valid||structure.kind==="multiple_doors")?normalizeComplexText(originalText):originalText;
+  let normalized=!p.adminConflict&&(!valid||structure.kind==="multiple_doors")?normalizeComplexText(originalText):originalText;
+  // Preserve descriptive bracketed notes verbatim after Unicode/space cleanup;
+  // address-number formatting must not rewrite the descriptive content.
+  if(!p.adminConflict&&(!valid||structure.kind==="multiple_doors")){
+    const pattern=/\([^()]*\)|\[[^\[\]]*\]/gu;
+    const originalNotes=String(raw??"").normalize("NFKC").replace(/\s+/gu,"").match(pattern)||[];
+    const normalizedNotes=normalized.match(pattern)||[];
+    if(originalNotes.length===normalizedNotes.length&&normalizedNotes.every((note,i)=>note===clean(originalNotes[i]))){
+      let i=0;normalized=normalized.replace(pattern,()=>originalNotes[i++]);
+    }
+  }
   const textStructure=describeAddressText(normalized);
   return {raw,base:finalBase,floor,...p,textStructure,normalized,valid};
 }
