@@ -5,6 +5,7 @@ It does not prove that a building exists or that the business is located there.
 import argparse, collections, json, re, unicodedata
 from pathlib import Path
 from complex_reference import complex_reference
+from extended_reference import extended_reference
 NUM='0-9零〇一二三四五六七八九十百千兩壹貳參肆伍陸柒捌玖拾佰仟'
 DIGITS='零一二三四五六七八九'
 TRAN=str.maketrans('〇兩壹貳參肆伍陸柒捌玖拾佰仟','零二一二三四五六七八九十百千')
@@ -130,8 +131,12 @@ def main():
         baseline=ref['reference'] is not None
         if not baseline:
             additional=complex_reference(r['raw'],admin)
+            evidence='獨立複合地址文法及官方路名／村里'
+            if additional is None:
+                additional=extended_reference(r['raw'],admin,Path(a.admin).parent)
+                evidence='獨立門牌索引或明確棟別／跨道路結構'
             if additional is not None:
-                ref={**ref,'reference':additional,'options':[additional],'reason':'複合地址獨立結構與官方路名核對','evidence':'獨立複合地址文法及官方路名／村里'}
+                ref={**ref,'reference':additional,'options':[additional],'reason':'複合地址獨立結構與官方路名核對','evidence':evidence}
         refs.append({'id':r['id'],'raw':r['raw'],**ref,'baseline_judged':baseline})
     (out/'reference.json').write_text(json.dumps(refs,ensure_ascii=False,indent=2))
     report=[]

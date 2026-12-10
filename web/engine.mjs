@@ -210,6 +210,8 @@ function normalizeComplexText(text){
     // Only explicit door markers are separated; do not guess an omitted unit.
     s=s.replace(/(號)(?:,|[.．。](?=\d+(?:之\d+)?號)|(?=\d+(?:之\d+)?號))/gu,"$1、");
     s=s.replace(/(號)及(?=\d+(?:之\d+)?號)/gu,"$1、");
+    // A second explicitly named road is a separate address, not a floor.
+    s=s.replace(/(號)及(?=[\u3400-\u9fff]+(?:路|街|大道)(?:[一二三四五六七八九十0-9]+段)?(?:\d+(?:巷|弄|衖))*\d+(?:之\d+)?號)/gu,"$1、");
     s=s.replace(/(\d+)號之(\d+)(?=[、,]\d+(?:號|之))/gu,"$1之$2號");
     // All explicit floor groups, including groups before another door or a
     // labelled shop suffix. Preserve shared-floor scope and unknown text.
@@ -368,7 +370,7 @@ function matchPrepared(p,rowsFor,meta){
   if(hits.some(r=>distance(r)>50))return {...exact,warning:"多門牌座標相距超過50公尺，不能以單一座標代表。"};
   return {...first,address:p.normalized,status:p.originalIncomplete?"inferred":"matched",warning:"已確認列出的所有門牌，彼此相距50公尺內；座標採第一個門牌的真實位置。"};
 }
-export function matchWithAliases(p,rowsFor,meta){
+function matchWithAliasesCore(p,rowsFor,meta){
   if(p.postalOriginal){
     // Existing exact or equivalent doorplates win; never overwrite original stored coordinates.
     const original=matchPrepared(p.postalOriginal,rowsFor,meta);
@@ -379,8 +381,27 @@ export function matchWithAliases(p,rowsFor,meta){
   }
   return matchPrepared(p,rowsFor,meta);
 }
+// A missing terminal 號 may be repaired only with a unique indexed doorplate
+// in an explicitly supplied, valid administrative district. Text only: do not
+// turn the formerly invalid lookup into a coordinate result.
+export function missingDoorCandidate(p,meta){
+  if(p.valid||p.adminConflict||p.originalIncomplete||!p.city||!p.district||!meta?.admin?.districts?.[p.city]?.includes(p.district))return null;
+  if(/[號地段信箱、,;；/()\[\]]/u.test(p.body.replace(/[一二三四五六七八九十0-9]+段/gu,"")))return null;
+  if(!/^[\p{Script=Han}0-9]+[\p{Script=Han}]\d+(?:[之-]\d+)?$/u.test(p.body))return null;
+  const q=prepare(p.normalized+"號",meta);
+  return q.valid&&!q.adminConflict&&!q.originalIncomplete&&q.city===p.city&&q.district===p.district&&!q.postalOriginal?q:null;
+}
+export function matchWithAliases(p,rowsFor,meta){
+  const original=matchWithAliasesCore(p,rowsFor,meta);
+  const q=missingDoorCandidate(p,meta);
+  if(!q||original.status!=="invalid")return original;
+  const confirmed=matchPrepared(q,rowsFor,meta);
+  if(confirmed.status!=="matched"||!confirmed.address)return original;
+  return {...original,status:"normalized_only",address:confirmed.address,warning:"已依同一行政區唯一門牌補上號字；本次僅修正地址文字。"};
+}
 export function queryBuckets(p,meta){
-  const variants=[p,...(p.postalOriginal?[p.postalOriginal]:[])];
+  const repaired=missingDoorCandidate(p,meta);
+  const variants=[p,...(p.postalOriginal?[p.postalOriginal]:[]),...(repaired?[repaired]:[])];
   const queries=variants.flatMap(q=>[q,...multiParts(q,meta)]);
   return [...new Set(queries.flatMap(q=>[q,...(q.postalOriginal?[q.postalOriginal]:[])])
     .flatMap(q=>queryBodies(q,meta).map(bucket)))];

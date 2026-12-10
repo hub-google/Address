@@ -45,8 +45,10 @@ jobs:
           node tests/address-alias.mjs
           node tests/road-completion.mjs
           node tests/structured-normalization.mjs
-          python -m py_compile tests/normalization-reference-1000.py tests/complex_reference.py
+          python -m py_compile tests/normalization-reference-1000.py tests/complex_reference.py tests/extended_reference.py
           python tests/complex_reference.py
+          python tests/extended_reference.py
+          node tests/missing-door-text.mjs
           python -m unittest discover -s tests -v
       - name: 透過GitHub短效身分換取HF專用Token
         env:
@@ -113,7 +115,7 @@ jobs:
           node tests/rerun-normalization-1000.mjs
           python tests/normalization-reference-1000.py --admin _site/data/admin.json --rerun test-evidence-text/rerun.json --out test-evidence-text
           node tests/export-normalization-audit.mjs
-          node -e 'const s=require("./test-evidence-text/summary.json"),b=require("./tests/fixtures/results/real-address-1000-normalization-summary.json"); if(s.total!==1000||s.baseline_judged!==b.judged||s.judged<b.judged||(s.classification["正規化不符"]||0)>0) throw Error("固定樣本文字正規化未達原可判定案例全部通過")'
+          node -e 'const s=require("./test-evidence-text/summary.json"),b=require("./tests/fixtures/results/real-address-1000-normalization-summary.json"); if(s.total!==1000||s.baseline_judged!==b.judged||s.judged<918||(s.classification["正規化不符"]||0)>0) throw Error("固定樣本文字正規化未達原可判定案例全部通過")'
       - name: 保存1000筆文字驗收報告Excel
         if: always()
         uses: actions/upload-artifact@v4
