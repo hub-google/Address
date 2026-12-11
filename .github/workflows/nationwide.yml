@@ -11,6 +11,9 @@ on:
       cities:
         type: string
         default: ''
+    secrets:
+      HF_TOKEN:
+        required: true
   workflow_dispatch:
     inputs:
       cities:
@@ -35,29 +38,34 @@ jobs:
     permissions:
       contents: write
       actions: read
-      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     outputs:
       hf_revision: ${{ steps.hf.outputs.revision }}
-    env:
-      HF_OIDC_RESOURCE: datasets/hub-google/Address
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - name: 透過GitHub短效身分換取HF專用Token
+      - name: 確認 HF_TOKEN 與正式資料庫存取權限
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          set -euo pipefail
-          TOKEN="$(env -u HF_TOKEN hf auth token)"
-          test -n "$TOKEN"
-          echo "::add-mask::$TOKEN"
-          printf 'HF_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
-          echo "HF_OIDC_AUTH_VERIFIED"
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          token = os.environ.get("HF_TOKEN")
+          if not token:
+              raise SystemExit("請於 GitHub Actions Secrets 設定 HF_TOKEN（hub-google/Address）")
+          api = HfApi(token=token)
+          api.repo_info(repo_id="hub-google/Address", repo_type="dataset")
+          print("HF_TOKEN_DATASET_READ_VERIFIED")
+          PY
       - name: 確認HF正式資料版本
         id: hfcheck
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python - <<'PY'
           import os
@@ -75,6 +83,8 @@ jobs:
           PY
       - name: 從HF還原上一版正式資料
         if: steps.hfcheck.outputs.mode == 'restore'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python hf_restore.py
           python snapshot.py --published
@@ -96,15 +106,10 @@ jobs:
           python snapshot.py --published
       - name: 比對官方點位總數與全庫行政區座標品質
         run: python quality_audit.py
-      - name: 更新後再次換取HF短效身分
-        run: |
-          set -euo pipefail
-          TOKEN="$(env -u HF_TOKEN hf auth token)"
-          test -n "$TOKEN"
-          echo "::add-mask::$TOKEN"
-          printf 'HF_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
       - name: 上傳正式資料庫、來源報告及可取得原始檔至HF
         id: hf
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python hf_storage.py
       - name: 成功儲存HF後保留GitHub排程活躍
         if: github.event_name == 'schedule'
@@ -138,3 +143,5 @@ jobs:
     uses: ./.github/workflows/pages.yml
     with:
       hf_revision: ${{ needs.expand.outputs.hf_revision }}
+    secrets:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}

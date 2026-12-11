@@ -87,5 +87,5 @@ Python、SQLite、標準函式庫；pyproj 用於明確 CRS 轉換，RapidFuzz �
 ## 正式可重複執行流程
 以01全台門牌更新為唯一資料更新入口，手動或每15天自動執行；一次Run從HF還原、下載、來源驗收、SQLite建庫、HF正式儲存、按HF commit發布與正式網站驗收。HF缺少權限或儲存失敗停止，不使用GitHub Cache。02網站流程僅手動或01呼叫，禁止因舊快取遺失改發布兩縣市縮水版。保留原始網站網址及四欄輸出；經緯度使用WGS84真實數值，資料未確認不得編造，無座標時可自行開啟地圖查詢。僅首次遷移可讀既有快照，其後不產生SQLite GitHub快照。
 
-## 2026-12-07 正式HF短效授權與兩次月更新
-正式 GitHub Actions 改用HF Trusted Publisher OIDC（claims repository=hub-google/Address、ref=refs/heads/main），不依賴GH Secrets HF_TOKEN或GitHub Cache。每月台灣時間7/22日02:23執行一次（跨月不保證每次剛好相隔15日），手動可直接執行。從HF讀寫同一份完整SQLite／報告，通過品質檢查後回存HF，再以HF commit revision發布網站。首次HF已建立並驗證後，更新流程不需從GitHub快取移轉。驗收需列實際座標與手機單筆及批次四欄。HF存取不成功須失敗，不允許假裝已備份。
+## 正式HF授權與兩次月更新（2026-12-11 更新）
+正式 GitHub Actions 使用 repository Secret `HF_TOKEN`（限 `hub-google/Address` 讀寫的細粒度權杖），不依賴 GitHub 帳號名稱、HF Trusted Publisher OIDC 或 GitHub Cache。每月台灣時間7/22日02:23執行一次（跨月不保證每次剛好相隔15日），手動可直接執行。從HF讀寫同一份完整SQLite／報告，通過品質檢查後回存HF，再以HF commit revision發布網站。首次HF已建立並驗證後，更新流程不需從GitHub快取移轉。驗收需列實際座標與手機單筆及批次四欄。HF存取不成功須失敗，不允許假裝已備份。

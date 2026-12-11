@@ -5,6 +5,9 @@ on:
       hf_revision:
         type: string
         default: ''
+    secrets:
+      HF_TOKEN:
+        required: true
   push:
     branches: [main]
     paths:
@@ -50,21 +53,28 @@ jobs:
           python tests/extended_reference.py
           node tests/missing-door-text.mjs
           python -m unittest discover -s tests -v
-      - name: 透過GitHub短效身分換取HF專用Token
+      - name: 確認 HF_TOKEN 與正式資料庫存取權限
         env:
-          HF_OIDC_RESOURCE: datasets/hub-google/Address
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          set -euo pipefail
-          TOKEN="$(env -u HF_TOKEN hf auth token)"
-          test -n "$TOKEN"
-          echo "::add-mask::$TOKEN"
-          printf 'HF_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          token = os.environ.get("HF_TOKEN")
+          if not token:
+              raise SystemExit("請於 GitHub Actions Secrets 設定 HF_TOKEN（hub-google/Address）")
+          api = HfApi(token=token)
+          api.repo_info(repo_id="hub-google/Address", repo_type="dataset")
+          print("HF_TOKEN_DATASET_READ_VERIFIED")
+          PY
       - name: 從HF還原本次已保存的正式版本
         env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_REVISION: ${{ inputs.hf_revision }}
         run: python hf_restore.py
       - name: 從同一HF版本還原經行政區套疊驗證的座標警示
         env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_REVISION: ${{ inputs.hf_revision }}
         run: python hf_quality_restore.py
       - name: 核對SQLite及已發布資料覆蓋

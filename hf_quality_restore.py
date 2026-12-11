@@ -8,7 +8,7 @@ def main():
     raw.unlink(missing_ok=True)
     repo=os.environ.get("HF_DATASET_REPO") or "hub-google/Address"
     token=os.environ.get("HF_TOKEN")
-    if not token:raise RuntimeError("HF OIDC token missing")
+    if not token:raise RuntimeError("HF_TOKEN missing")
     rev=os.environ.get("HF_REVISION") or HfApi(token=token).repo_info(repo_id=repo,repo_type="dataset").sha
     if not rev:raise RuntimeError("HF revision missing")
     db=json.loads((root/"real-report.json").read_text(encoding="utf-8"))
