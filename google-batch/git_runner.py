@@ -1,0 +1,99 @@
+"""GitHub-only encrypted address batch pipeline. No plaintext artifacts or logs."""
+import base64
+import gzip
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+from urllib.request import Request, urlopen
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from google_address import lookup, Blocked
+
+def decode(s): return base64.b64decode(s,validate=True)
+def encode(b): return base64.b64encode(b).decode("ascii")
+def aad(id): return ("address-batch:"+id).encode()
+def seal(key,id,data):
+    iv=os.urandom(12)
+    return {"iv":encode(iv),"data":encode(AESGCM(key).encrypt(iv,gzip.compress(json.dumps(data,ensure_ascii=False).encode()),aad(id)))}
+def open_seal(key,id,env):
+    raw=AESGCM(key).decrypt(decode(env["iv"]),decode(env["data"]),aad(id))
+    if len(raw)>2_000_000: raise ValueError("Payload too large")
+    return json.loads(gzip.decompress(raw))
+def load():
+    id=os.environ["JOB_ID"]
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",id): raise ValueError("Invalid ID")
+    env=json.loads(os.environ["BATCH_ENVELOPE"])
+    if len(os.environ["BATCH_ENVELOPE"])>60000: raise ValueError("Envelope too large")
+    pem=os.environ["ADDRESS_BATCH_PRIVATE_KEY"].encode()
+    private=serialization.load_pem_private_key(pem,password=None)
+    key=private.decrypt(decode(env["key"]),padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+    data=open_seal(key,id,env)
+    rows=data["addresses"]
+    if data["id"]!=id or not isinstance(rows,list) or not 1<=len(rows)<=1000 or any(not isinstance(s,str) or not s.strip() or len(s)>300 for s in rows): raise ValueError("Invalid address list")
+    return id,key,rows
+def prepare():
+    id,key,rows=load()
+    n=min(15,len(rows))
+    with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+        print("matrix="+json.dumps(list(range(n))),file=f)
+        print("workers="+str(n),file=f)
+    print("PREPARED",len(rows),"rows;",n,"workers")
+def query():
+    id,key,rows=load()
+    n=int(os.environ["WORKERS"]); i=int(os.environ["SHARD"])
+    start=len(rows)*i//n; end=len(rows)*(i+1)//n
+    results=[]; stop=None; errors=0
+    for j in range(start,end):
+        if stop: break
+        try:
+            row,status,_=lookup(rows[j])
+            errors=errors+1 if status=="network_error" or status.startswith("http_5") else 0
+            if errors>=3: stop="network"
+        except Blocked as e:
+            row,status=[rows[j],None,None,None],"blocked"
+            stop="schema" if "Unexpected response" in str(e) else "access"
+        results.append({"idx":j,"row":row,"status":status})
+        Path("shard.json").write_text(json.dumps(seal(key,id,{"id":id,"shard":i,"results":results,"stop":stop})))
+        if stop: break
+        if j+1<end: time.sleep(2)
+    print("PROCESSED",len(results),"of",end-start,"stop:",stop)
+    if stop: Path("stop.txt").write_text(stop)
+def merge():
+    id,key,addresses=load()
+    rows=[[x,None,None,None] for x in addresses]; seen=set(); matched=0; stopped=False
+    for path in Path("shards").glob("**/shard.json"):
+        data=open_seal(key,id,json.loads(path.read_text()))
+        if data["id"]!=id: raise ValueError("Wrong job")
+        stopped=stopped or bool(data["stop"])
+        for r in data["results"]:
+            i=r["idx"]
+            if i in seen or not 0<=i<len(rows) or r["row"][0]!=addresses[i] or len(r["row"])!=4: raise ValueError("Invalid shard")
+            seen.add(i); rows[i]=r["row"]; matched+=r["status"]=="matched"
+    result={"id":id,"total":len(rows),"finished":len(seen),"matched":matched,"stop":stopped,"rows":rows}
+    content=json.dumps(seal(key,id,result),separators=(",",":")).encode()
+    payload=json.dumps({"message":"Store encrypted batch result "+id,"content":encode(content),"branch":"google-batch-results"}).encode()
+    request=Request("https://api.github.com/repos/lab-google/Address/contents/jobs/"+id+".json",data=payload,method="PUT",headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
+    with urlopen(request,timeout=30) as response:
+        if response.status not in (200,201): raise RuntimeError("Publish failed")
+    print("SUMMARY",json.dumps({k:v for k,v in result.items() if k!="rows"}))
+def selftest():
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from unittest.mock import patch
+    private=rsa.generate_private_key(public_exponent=65537,key_size=2048)
+    pem=private.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()).decode()
+    id="aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"; key=os.urandom(32); rows=["臺北市信義區市府路1號","Tokyo"]
+    env=seal(key,id,{"id":id,"addresses":rows})
+    env["key"]=encode(private.public_key().encrypt(key,padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),algorithm=hashes.SHA256(),label=None)))
+    with patch.dict(os.environ,{"JOB_ID":id,"ADDRESS_BATCH_PRIVATE_KEY":pem,"BATCH_ENVELOPE":json.dumps(env)}):
+        assert load()==(id,key,rows)
+    assert open_seal(key,id,seal(key,id,{"rows":rows}))=={"rows":rows}
+    print("Encryption roundtrip passed")
+if __name__=="__main__":
+    try: {"prepare":prepare,"query":query,"merge":merge,"selftest":selftest}[sys.argv[1]]()
+    except Exception as e:
+        print("Pipeline failed:",type(e).__name__,file=sys.stderr)
+        sys.exit(1)
