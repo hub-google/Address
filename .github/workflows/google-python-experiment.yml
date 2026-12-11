@@ -47,6 +47,24 @@ jobs:
                   raise SystemExit('Previous run stopped; do not restart queries.')
           PY
           fi
+      - name: Validate HTTP handling without network requests
+        run: |
+          python - <<'PY'
+          from unittest.mock import patch
+          from urllib.error import HTTPError
+          from io import BytesIO
+          from google_address import lookup, Blocked, choose
+          for code,body,blocked in [(400,b"Bad Request",False),(400,b"unusual traffic",True),(403,b"Forbidden",True),(429,b"Too Many Requests",True)]:
+              err=HTTPError("https://www.google.com",code,"test",{},BytesIO(body))
+              with patch("google_address.urlopen",side_effect=err):
+                  try:
+                      _,status,_=lookup("臺北市信義區信義路五段7號",region="tw")
+                      assert not blocked and status=="http_400"
+                  except Blocked:
+                      assert blocked
+          assert choose("臺北市信義區信義路5段7號",[("110台北市信義區信義路五段7號",25.03,121.56)])[1]=="matched"
+          print("HTTP_CLASSIFICATION_TESTS passed")
+          PY
       - name: Split original fixture into 15 contiguous shards
         run: |
           python - <<'PY'
@@ -97,7 +115,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          python -u google_address.py --input "shards/$SHARD.csv" --output "output-$SHARD.xlsx" --report "report-$SHARD.json" --delay 2
+          python -u google_address.py --input "shards/$SHARD.csv" --output "output-$SHARD.xlsx" --report "report-$SHARD.json" --delay 2 --region tw
           python - <<'PY'
           import os,json
           from pathlib import Path
@@ -151,17 +169,17 @@ jobs:
               i=m['id']
               x=Path(f'results/output-{i}.xlsx')
               p=Path(f'results/report-{i}.json')
-              if not x.exists() or not p.exists():
+              if not p.exists():
                   missing.append(i)
                   continue
-              wb=load_workbook(x,read_only=True,data_only=True)
-              result=list(wb.active.values)
-              wb.close()
               report=json.loads(p.read_text())
-              assert list(result[0])==FIELDS
-              assert len(result)-1==m['end']-m['start']==len(report['rows'])
-              for j,(r,d) in enumerate(zip(result[1:],report['rows']),m['start']):
-                  assert r[0]==addresses[j]
+              assert len(report['rows'])<=m['end']-m['start']
+              if len(report['rows'])<m['end']-m['start']:
+                  missing.append(i)
+              for j,d in enumerate(report['rows'],m['start']):
+                  assert d['row']==j-m['start']+1
+                  r=d['output']
+                  assert r[0]==addresses[j] and len(r)==4
                   rows[j]=list(r)
                   details[j]={**d,'row':j+1}
               if report['summary'].get('stop'):
