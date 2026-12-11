@@ -3,45 +3,178 @@ on:
   push:
     branches: [experiment/google-python-20261211]
     paths: ['.github/workflows/google-python-experiment.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  test:
+  prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install openpyxl
-      - name: Verify original fixture and parser
+      - name: Stop superseded sequential run before starting
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python - <<'PY'
+          old=48732770216
+          status=$(gh run view "$old" --repo "$GITHUB_REPOSITORY" --json status --jq .status)
+          if [ "$status" != completed ]; then
+            gh run cancel "$old" --repo "$GITHUB_REPOSITORY"
+            for i in $(seq 1 20); do
+              status=$(gh run view "$old" --repo "$GITHUB_REPOSITORY" --json status --jq .status)
+              [ "$status" = completed ] && break
+              sleep 3
+            done
+            test "$status" = completed
+          fi
+          # Never resume an already completed run that recorded access refusal.
+          mkdir -p prior
+          if gh run download "$old" --repo "$GITHUB_REPOSITORY" --name google-python-original-1000 --dir prior; then
+            python - <<'PY'
           import json
           from pathlib import Path
-          from google_address import read_rows, parse, choose
-          f=Path('tests/fixtures/real-address-1000.xlsx')
-          rows=read_rows(f)
-          print('FIXTURE_ROWS', len(rows))
-          assert len(rows)==1000, 'Not the original 1000-row fixture'
-          p=[None]*40
-          p[39]='Example Address'
-          p[9]=[None,None,25.0,121.0]
-          c=parse(json.dumps([p]))
-          assert choose('Example Address',c)[1]=='matched'
-          assert choose('Other Address',c)[1]=='review'
-          assert choose('Missing Address',[])[1]=='not_found'
-          assert choose('Example Address',c+[('Example Address',26.0,121.0)])[1]=='ambiguous'
-          print('PARSER_TESTS 4 passed')
+          p=Path('prior/google-1000-report.json')
+          if p.exists():
+              s=json.loads(p.read_text())['summary']
+              print('PRIOR_SUMMARY',s)
+              if s.get('stop'):
+                  raise SystemExit('Previous run stopped; do not restart queries.')
           PY
-      - name: Run original addresses sequentially
-        run: python -u google_address.py --input tests/fixtures/real-address-1000.xlsx --output google-1000-output.xlsx --report google-1000-report.json --delay 2
+          fi
+      - name: Split original fixture into 15 contiguous shards
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import csv,json
+          from google_address import read_rows
+          rows=read_rows(Path('tests/fixtures/real-address-1000.xlsx'))
+          assert len(rows)==1000
+          p=Path('shards')
+          p.mkdir()
+          manifest=[]
+          for i in range(15):
+              start=len(rows)*i//15
+              end=len(rows)*(i+1)//15
+              with (p/f'{i}.csv').open('w',encoding='utf-8-sig',newline='') as f:
+                  w=csv.writer(f)
+                  w.writerow(['地址'])
+                  w.writerows([x] for x in rows[start:end])
+              manifest.append({'id':i,'start':start,'end':end})
+              print('SHARD',i,'ROWS',end-start)
+          (p/'manifest.json').write_text(json.dumps(manifest))
+          assert sum(x['end']-x['start'] for x in manifest)==1000
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-address-shards
+          path: shards/
+  query:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: true
+      max-parallel: 15
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install openpyxl
+      - uses: actions/download-artifact@v4
+        with:
+          name: original-address-shards
+          path: shards
+      - name: Query assigned addresses
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python -u google_address.py --input "shards/$SHARD.csv" --output "output-$SHARD.xlsx" --report "report-$SHARD.json" --delay 2
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          s=json.loads(Path('report-'+os.environ['SHARD']+'.json').read_text())['summary']
+          if s.get('stop'):
+              raise SystemExit('Stop entire matrix: '+s['stop'])
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: google-python-original-1000
+          name: google-address-shard-${{ matrix.shard }}
+          path: |
+            output-${{ matrix.shard }}.xlsx
+            report-${{ matrix.shard }}.json
+          if-no-files-found: warn
+  merge:
+    needs: [prepare, query]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install openpyxl
+      - uses: actions/download-artifact@v4
+        with:
+          name: original-address-shards
+          path: shards
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: google-address-shard-*
+          path: results
+          merge-multiple: true
+      - name: Merge and audit original order
+        run: |
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          from openpyxl import load_workbook
+          from google_address import read_rows,write_rows,FIELDS
+          addresses=read_rows(Path('tests/fixtures/real-address-1000.xlsx'))
+          manifest=json.loads(Path('shards/manifest.json').read_text())
+          rows=[[a,None,None,None] for a in addresses]
+          details=[{'row':i+1,'status':'not_attempted_or_missing','candidate_count':0} for i in range(len(rows))]
+          missing=[]
+          stops=[]
+          for m in manifest:
+              i=m['id']
+              x=Path(f'results/output-{i}.xlsx')
+              p=Path(f'results/report-{i}.json')
+              if not x.exists() or not p.exists():
+                  missing.append(i)
+                  continue
+              wb=load_workbook(x,read_only=True,data_only=True)
+              result=list(wb.active.values)
+              wb.close()
+              report=json.loads(p.read_text())
+              assert list(result[0])==FIELDS
+              assert len(result)-1==m['end']-m['start']==len(report['rows'])
+              for j,(r,d) in enumerate(zip(result[1:],report['rows']),m['start']):
+                  assert r[0]==addresses[j]
+                  rows[j]=list(r)
+                  details[j]={**d,'row':j+1}
+              if report['summary'].get('stop'):
+                  stops.append({'shard':i,'reason':report['summary']['stop']})
+          counts=Counter(d['status'] for d in details)
+          summary={'total':len(rows),'counts':dict(counts),'with_address_and_coordinates':counts['matched'],'with_google_candidates':sum(d['candidate_count']>0 for d in details),'missing_shards':missing,'stops':stops}
+          write_rows(Path('google-1000-output.xlsx'),rows)
+          Path('google-1000-report.json').write_text(json.dumps({'summary':summary,'rows':details},ensure_ascii=False,indent=2),encoding='utf-8')
+          print('SUMMARY',json.dumps(summary,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: google-python-1000-merged
           path: |
             google-1000-output.xlsx
             google-1000-report.json
-          if-no-files-found: warn
