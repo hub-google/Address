@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { readFileSync, mkdirSync } from "node:fs";
 import { prepare,bucket,coordinateKey } from "../web/engine.mjs";
-const site=(process.env.SITE_URL||"https://hub-google.github.io/Address/").replace(/\/?$/,"/");
+const site=(process.env.SITE_URL||"https://lab-google.github.io/Address/").replace(/\/?$/,"/");
 async function json(path){const r=await fetch(new URL(path,site),{cache:"no-store"});assert.ok(r.ok,"HTTP "+r.status+" "+path);return r.json()}
 const manifest=await json("data/manifest.json");
 const quality=manifest.quality_flags_sha256?await json("data/quality-review.json?v="+manifest.quality_flags_sha256):{points:[]};

@@ -31,7 +31,7 @@ def main():
     doc=validate(a.root)
     if a.published:
         import requests
-        response=requests.get("https://hub-google.github.io/Address/data/manifest.json",timeout=(10,40),headers={"Cache-Control":"no-cache"})
+        response=requests.get("https://lab-google.github.io/Address/data/manifest.json",timeout=(10,40),headers={"Cache-Control":"no-cache"})
         response.raise_for_status()
         check_regression(doc,response.json())
     print("SNAPSHOT_VERIFIED "+json.dumps({"total":doc["total_distinct"],"cities":doc["cities"]},ensure_ascii=False))

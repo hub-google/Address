@@ -9,7 +9,7 @@ assert.equal(input.length,1001);assert.deepEqual(input[0],["地址"]);
 const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({acceptDownloads:true});
- const url=process.env.SITE_URL||"https://hub-google.github.io/Address/";
+ const url=process.env.SITE_URL||"https://lab-google.github.io/Address/";
  await page.goto(url);await page.locator('#coverage[data-ready="true"]').waitFor({timeout:90000});
  await page.locator("#file").setInputFiles(root+"/real-address-1000.xlsx");await page.locator("#batch").click();
  await page.waitForFunction(()=>!document.getElementById("batch").disabled,null,{timeout:900000});
