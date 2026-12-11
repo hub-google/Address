@@ -12,7 +12,6 @@ on:
     branches: [main]
     paths:
       - "web/**"
-      - "google-batch/index.html"
       - "build_pages.py"
       - "build_admin.py"
       - "postal_admin.py"
