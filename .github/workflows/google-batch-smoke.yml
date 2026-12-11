@@ -1,0 +1,85 @@
+name: Google Address Batch Public Fixture Smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/google-batch-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    name: 00 Prepare public fixtures
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.prepare.outputs.matrix }}
+      workers: ${{ steps.prepare.outputs.workers }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cryptography
+      - run: python google-batch/git_runner.py selftest
+      - id: prepare
+        run: python google-batch/git_runner.py prepare --public-fixture
+  query:
+    name: Query public fixture ${{ matrix.worker }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cryptography
+      - env:
+          WORKERS: ${{ needs.prepare.outputs.workers }}
+          SHARD: ${{ matrix.worker }}
+          START: ${{ matrix.start }}
+          END: ${{ matrix.end }}
+        run: python google-batch/git_runner.py query --public-fixture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: encrypted-public-shard-${{ matrix.worker }}
+          path: shard.json
+          retention-days: 1
+          if-no-files-found: warn
+      - run: test ! -f stop.txt
+  merge:
+    name: 16 Merge public fixtures
+    needs: [prepare, query]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cryptography
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: encrypted-public-shard-*
+          path: shards
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python google-batch/git_runner.py merge --public-fixture
+      - name: Verify ciphertext, order, column schema
+        run: |
+          python - <<'PY'
+          import sys,json
+          sys.path.insert(0,'google-batch')
+          from git_runner import fixture,open_seal
+          id,key,addresses,_=fixture()
+          d=open_seal(key,id,json.load(open('merged.json')))
+          assert d['id']==id and d['total']==len(addresses)==2
+          assert [r[0] for r in d['rows']]==addresses
+          assert all(len(r)==4 for r in d['rows'])
+          assert d['finished']==2 and not d['stop'], 'Google did not finish public fixture test'
+          print('Verified 2 original rows; matched=',d['matched'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: encrypted-public-smoke-result
+          path: merged.json
+          retention-days: 1
