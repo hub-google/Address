@@ -48,12 +48,15 @@ def parse(raw):
     return list(found.values())
 
 def choose(query, candidates):
-    q=normalize(query)
     # Compare without postal prefix and trailing country name. No fuzzy promotion.
     def key(s):
         s=normalize(s)
         s=re.sub(r"^(?:\d{6}|\d{5}|\d{3})(?=[\u4e00-\u9fff])","",s)
-        return re.sub(r"(?:taiwan|台灣|taiwanroc)$","",s)
+        s=re.sub(r"(?:taiwanroc|taiwan|台灣)$","",s)
+        s=re.sub(r"^(?:taiwan|台灣)(?=[\u4e00-\u9fff])","",s)
+        digits="零一二三四五六七八九"
+        s=re.sub(r"([1-9])段",lambda m:digits[int(m.group(1))]+"段",s)
+        return s
     exact=[c for c in candidates if key(c[0])==key(query)]
     if len(exact)==1:
         return exact[0], "matched"
@@ -64,11 +67,17 @@ def choose(query, candidates):
     # Google's suggestion is retained for review, not asserted as the right address.
     return None, "review"
 
-def lookup(address, lang="zh-TW"):
+def lookup(address, lang="zh-TW", region=None):
     row=[address,None,None,None]
     if not address.strip():
         return row,"empty",[]
-    url="https://www.google.com/search?"+urlencode({"tbm":"map","hl":lang,"q":address})
+    query=" ".join(unicodedata.normalize("NFKC",address).split())
+    if not query or any(unicodedata.category(c)=="Cc" for c in query):
+        return row,"invalid_input",[]
+    params={"tbm":"map","hl":lang,"q":query}
+    if region:
+        params["gl"]=region
+    url="https://www.google.com/search?"+urlencode(params)
     try:
         with urlopen(Request(url,headers={"User-Agent":"Address-local-experiment/1.0","Accept":"application/json"}),timeout=20) as response:
             if "google.com/sorry" in response.geturl() or "consent.google" in response.geturl():
@@ -77,6 +86,13 @@ def lookup(address, lang="zh-TW"):
     except HTTPError as e:
         if e.code in (401,403,429,451):
             raise Blocked("HTTP "+str(e.code)) from e
+        if e.code == 400:
+            # A bad request is not by itself evidence of a rate limit.
+            # Inspect only for explicit access restriction indicators; never retry.
+            body=e.read(16384).decode("utf-8",errors="replace").lower()
+            if any(t in body for t in ("unusual traffic","/sorry/","automated queries","recaptcha","access denied","too many requests")):
+                raise Blocked("HTTP 400 with access restriction") from e
+            return row,"http_400",[]
         return row,"http_"+str(e.code),[]
     except (URLError,TimeoutError,OSError):
         return row,"network_error",[]
@@ -142,10 +158,11 @@ def main():
     ap.add_argument("--report",type=Path,default=Path("address-report.json"))
     ap.add_argument("--lang",default="zh-TW")
     ap.add_argument("--delay",type=float,default=2.0)
+    ap.add_argument("--region",default=None,help="Optional country bias, e.g. tw")
     args=ap.parse_args()
     if not args.input:
         query=args.address or input("地址：")
-        row,status,candidates=lookup(query,args.lang)
+        row,status,candidates=lookup(query,args.lang,args.region)
         print(json.dumps(dict(zip(FIELDS,row)),ensure_ascii=False))
         print("Status:",status,file=sys.stderr)
         if status=="review":
@@ -157,15 +174,21 @@ def main():
     report=[]
     stop=None
     consecutive_errors=0
+    def checkpoint():
+        summary={"total":len(addresses),"processed":len(rows),"counts":dict(counts),"stop":stop,"with_google_candidates":sum(r["candidate_count"]>0 for r in report),"with_address_and_coordinates":counts["matched"]}
+        tmp=args.report.with_suffix(".tmp.json")
+        tmp.write_text(json.dumps({"summary":summary,"rows":report},ensure_ascii=False,indent=2),encoding="utf-8")
+        tmp.replace(args.report)
+        return summary
     for i,address in enumerate(addresses):
         if stop:
             row,status,candidates=[address,None,None,None],"not_attempted",[]
         else:
             try:
-                row,status,candidates=lookup(address,args.lang)
-                consecutive_errors=consecutive_errors+1 if status=="network_error" or status.startswith("http_") else 0
+                row,status,candidates=lookup(address,args.lang,args.region)
+                consecutive_errors=consecutive_errors+1 if status=="network_error" or status.startswith("http_5") else 0
                 if consecutive_errors>=3:
-                    stop="3 consecutive network/HTTP errors"
+                    stop="3 consecutive network/server errors"
             except Blocked as e:
                 stop=str(e)
                 row,status,candidates=[address,None,None,None],"blocked",[]
@@ -174,12 +197,12 @@ def main():
         counts[status]+=1
         rows.append(row)
         report.append({"row":i+1,"status":status,"candidate_count":len(candidates),"google_candidates":candidates[:5]})
-        if (i+1)%25==0:
+        checkpoint()
+        if (i+1)%10==0:
             print("PROGRESS",i+1,dict(counts),flush=True)
             write_rows(args.output,rows)
     write_rows(args.output,rows)
-    summary={"total":len(addresses),"counts":dict(counts),"stop":stop,"with_google_candidates":sum(r["candidate_count"]>0 for r in report),"with_address_and_coordinates":counts["matched"]}
-    args.report.write_text(json.dumps({"summary":summary,"rows":report},ensure_ascii=False,indent=2),encoding="utf-8")
+    summary=checkpoint()
     print("SUMMARY",json.dumps(summary,ensure_ascii=False),flush=True)
 
 if __name__=="__main__":
