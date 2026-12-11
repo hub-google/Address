@@ -196,7 +196,7 @@ def main():
                 time.sleep(max(1.0,args.delay))
         counts[status]+=1
         rows.append(row)
-        report.append({"row":i+1,"status":status,"candidate_count":len(candidates),"google_candidates":candidates[:5]})
+        report.append({"row":i+1,"status":status,"candidate_count":len(candidates),"google_candidates":candidates[:5],"output":row})
         checkpoint()
         if (i+1)%10==0:
             print("PROGRESS",i+1,dict(counts),flush=True)
