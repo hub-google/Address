@@ -1,0 +1,25 @@
+name: Google Batch Deployed Browser Smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/google-batch-browser-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cryptography playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python google-batch/test_live_page.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deployed-batch-browser-evidence
+          path: |
+            address-ui-smoke.csv
+            address-ui-smoke.png
+          retention-days: 3
