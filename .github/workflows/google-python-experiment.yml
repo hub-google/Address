@@ -1,0 +1,47 @@
+name: Google Python 1000 original addresses
+on:
+  push:
+    branches: [experiment/google-python-20261211]
+    paths: ['.github/workflows/google-python-experiment.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install openpyxl
+      - name: Verify original fixture and parser
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from google_address import read_rows, parse, choose
+          f=Path('tests/fixtures/real-address-1000.xlsx')
+          rows=read_rows(f)
+          print('FIXTURE_ROWS', len(rows))
+          assert len(rows)==1000, 'Not the original 1000-row fixture'
+          p=[None]*40
+          p[39]='Example Address'
+          p[9]=[None,None,25.0,121.0]
+          c=parse(json.dumps([p]))
+          assert choose('Example Address',c)[1]=='matched'
+          assert choose('Other Address',c)[1]=='review'
+          assert choose('Missing Address',[])[1]=='not_found'
+          assert choose('Example Address',c+[('Example Address',26.0,121.0)])[1]=='ambiguous'
+          print('PARSER_TESTS 4 passed')
+          PY
+      - name: Run original addresses sequentially
+        run: python -u google_address.py --input tests/fixtures/real-address-1000.xlsx --output google-1000-output.xlsx --report google-1000-report.json --delay 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: google-python-original-1000
+          path: |
+            google-1000-output.xlsx
+            google-1000-report.json
+          if-no-files-found: warn
