@@ -40,7 +40,7 @@ jobs:
       fail-fast: true
       max-parallel: 15
       matrix:
-        worker: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - run: pip install cryptography
@@ -50,6 +50,8 @@ jobs:
           ADDRESS_BATCH_PRIVATE_KEY: ${{ secrets.ADDRESS_BATCH_PRIVATE_KEY }}
           WORKERS: ${{ needs.prepare.outputs.workers }}
           SHARD: ${{ matrix.worker }}
+          START: ${{ matrix.start }}
+          END: ${{ matrix.end }}
         run: python -u google-batch/git_runner.py query
       - uses: actions/upload-artifact@v4
         if: always()
