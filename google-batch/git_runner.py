@@ -1,6 +1,7 @@
 """GitHub-only encrypted address batch pipeline. No plaintext artifacts or logs."""
 import base64
 import gzip
+import io
 import json
 import os
 import re
@@ -22,7 +23,10 @@ def seal(key,id,data):
 def open_seal(key,id,env):
     raw=AESGCM(key).decrypt(decode(env["iv"]),decode(env["data"]),aad(id))
     if len(raw)>2_000_000: raise ValueError("Payload too large")
-    return json.loads(gzip.decompress(raw))
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
+        plain=f.read(2_000_001)
+    if len(plain)>2_000_000: raise ValueError("Decompressed payload too large")
+    return json.loads(plain)
 def load():
     id=os.environ["JOB_ID"]
     if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",id): raise ValueError("Invalid ID")
@@ -39,13 +43,14 @@ def prepare():
     id,key,rows=load()
     n=min(15,len(rows))
     with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-        print("matrix="+json.dumps(list(range(n))),file=f)
+        print("matrix="+json.dumps([{"worker":i,"start":len(rows)*i//n,"end":len(rows)*(i+1)//n} for i in range(n)]),file=f)
         print("workers="+str(n),file=f)
     print("PREPARED",len(rows),"rows;",n,"workers")
 def query():
     id,key,rows=load()
     n=int(os.environ["WORKERS"]); i=int(os.environ["SHARD"])
-    start=len(rows)*i//n; end=len(rows)*(i+1)//n
+    start=int(os.environ["START"]); end=int(os.environ["END"])
+    if not 0<=i<n or (start,end)!=(len(rows)*i//n,len(rows)*(i+1)//n): raise ValueError("Invalid assigned range")
     results=[]; stop=None; errors=0
     for j in range(start,end):
         if stop: break
@@ -65,7 +70,7 @@ def query():
 def merge():
     id,key,addresses=load()
     rows=[[x,None,None,None] for x in addresses]; seen=set(); matched=0; stopped=False
-    for path in Path("shards").glob("**/shard.json"):
+    for path in sorted(Path("shards").glob("**/shard.json")):
         data=open_seal(key,id,json.loads(path.read_text()))
         if data["id"]!=id: raise ValueError("Wrong job")
         stopped=stopped or bool(data["stop"])
@@ -75,11 +80,25 @@ def merge():
             seen.add(i); rows[i]=r["row"]; matched+=r["status"]=="matched"
     result={"id":id,"total":len(rows),"finished":len(seen),"matched":matched,"stop":stopped,"rows":rows}
     content=json.dumps(seal(key,id,result),separators=(",",":")).encode()
+    Path("merged.json").write_bytes(content)
     payload=json.dumps({"message":"Store encrypted batch result "+id,"content":encode(content),"branch":"google-batch-results"}).encode()
     request=Request("https://api.github.com/repos/lab-google/Address/contents/jobs/"+id+".json",data=payload,method="PUT",headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
     with urlopen(request,timeout=30) as response:
         if response.status not in (200,201): raise RuntimeError("Publish failed")
     print("SUMMARY",json.dumps({k:v for k,v in result.items() if k!="rows"}))
+def fixture():
+    """Test only: fixed public landmarks, never real user inputs or production keys."""
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    import hashlib, uuid
+    id=str(uuid.uuid5(uuid.NAMESPACE_URL,"address-public-test:"+os.environ["GITHUB_RUN_ID"]))
+    id=id[:14]+"4"+id[15:]
+    key=hashlib.sha256(("address-public-test:"+os.environ["GITHUB_RUN_ID"]).encode()).digest()
+    rows=["臺北市信義區信義路五段7號","臺北市中正區忠孝西路一段49號"]
+    private=rsa.generate_private_key(public_exponent=65537,key_size=2048)
+    envelope=seal(key,id,{"id":id,"addresses":rows})
+    envelope["key"]=encode(private.public_key().encrypt(key,padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),algorithm=hashes.SHA256(),label=None)))
+    os.environ.update(JOB_ID=id,BATCH_ENVELOPE=json.dumps(envelope),ADDRESS_BATCH_PRIVATE_KEY=private.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()).decode())
+    return id,key,rows,private.public_key()
 def selftest():
     from cryptography.hazmat.primitives.asymmetric import rsa
     from unittest.mock import patch
@@ -93,7 +112,9 @@ def selftest():
     assert open_seal(key,id,seal(key,id,{"rows":rows}))=={"rows":rows}
     print("Encryption roundtrip passed")
 if __name__=="__main__":
-    try: {"prepare":prepare,"query":query,"merge":merge,"selftest":selftest}[sys.argv[1]]()
+    try:
+        if len(sys.argv)>2 and sys.argv[2]=="--public-fixture": fixture()
+        {"prepare":prepare,"query":query,"merge":merge,"selftest":selftest}[sys.argv[1]]()
     except Exception as e:
         print("Pipeline failed:",type(e).__name__,file=sys.stderr)
         sys.exit(1)
