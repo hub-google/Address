@@ -1,0 +1,84 @@
+name: Google Address Batch Web
+run-name: Address batch ${{ inputs.job_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Random job identifier
+        type: string
+        required: true
+      envelope:
+        description: Encrypted address batch
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  prepare:
+    name: 00 Prepare
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.prepare.outputs.matrix }}
+      workers: ${{ steps.prepare.outputs.workers }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cryptography
+      - id: prepare
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          BATCH_ENVELOPE: ${{ inputs.envelope }}
+          ADDRESS_BATCH_PRIVATE_KEY: ${{ secrets.ADDRESS_BATCH_PRIVATE_KEY }}
+        run: python google-batch/git_runner.py prepare
+  query:
+    name: Query ${{ matrix.worker }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: true
+      max-parallel: 15
+      matrix:
+        worker: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cryptography
+      - env:
+          JOB_ID: ${{ inputs.job_id }}
+          BATCH_ENVELOPE: ${{ inputs.envelope }}
+          ADDRESS_BATCH_PRIVATE_KEY: ${{ secrets.ADDRESS_BATCH_PRIVATE_KEY }}
+          WORKERS: ${{ needs.prepare.outputs.workers }}
+          SHARD: ${{ matrix.worker }}
+        run: python -u google-batch/git_runner.py query
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: encrypted-shard-${{ matrix.worker }}
+          path: shard.json
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Stop on service access restriction
+        run: test ! -f stop.txt
+  merge:
+    name: 16 Merge
+    needs: [prepare, query]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cryptography
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: encrypted-shard-*
+          path: shards
+      - env:
+          JOB_ID: ${{ inputs.job_id }}
+          BATCH_ENVELOPE: ${{ inputs.envelope }}
+          ADDRESS_BATCH_PRIVATE_KEY: ${{ secrets.ADDRESS_BATCH_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: python google-batch/git_runner.py merge
